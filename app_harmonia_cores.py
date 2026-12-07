@@ -899,7 +899,6 @@ def analyze_wuxing_balance(hex_colors: List[str]) -> Dict:
     else:
         yin_yang_status = "Equilíbrio Yin / Yang (confortável para permanência prolongada)"
 
-    # Elementos mediadores estruturados (exibe materiais faltantes logo abaixo do alerta)
     mediators = []
     for i, e1 in enumerate(WU_XING_ORDER):
         e_ctrl = WU_XING_ORDER[(i + 2) % 5]
@@ -916,7 +915,6 @@ def analyze_wuxing_balance(hex_colors: List[str]) -> Dict:
                 }
             )
 
-    # Caso a paleta tenha apenas 1 elemento (1/5), sugere elementos complementares do ciclo Sheng
     if len(present) == 1:
         only_el = present[0]
         idx = WU_XING_ORDER.index(only_el)
@@ -1485,74 +1483,45 @@ SANZO_WADA_PALETTES = [
 ]
 
 
+# === INÍCIO DA PARTE 2 ===
 # =============================================================================
-# 4. COMPONENTES VISUAIS RESPONSIVOS EM SVG & HTML
+# 4. COMPONENTES VISUAIS (RODA OKLCH, PENTAGRAMA WU XING, 10 PREVIEWS, PAINÉIS)
 # =============================================================================
-
 def render_oklch_wheel_svg(hex_colors: List[str], size: int = 290) -> str:
-    """Desenha o círculo cromático perceptual OKLCH responsivo."""
     cx = cy = size / 2.0
-    r_outer = size * 0.42
-    r_inner = size * 0.25
-
-    segments = []
-    n_seg = 72
-    step = 360.0 / n_seg
-    for i in range(n_seg):
+    r_outer, r_inner = size * 0.42, size * 0.25
+    segments, step = [], 360.0 / 72
+    for i in range(72):
         h_deg = i * step
-        a1 = math.radians(h_deg - 90.0)
-        a2 = math.radians(h_deg + step + 0.5 - 90.0)
+        a1, a2 = math.radians(h_deg - 90.0), math.radians(h_deg + step + 0.5 - 90.0)
         x1, y1 = cx + r_outer * math.cos(a1), cy + r_outer * math.sin(a1)
         x2, y2 = cx + r_outer * math.cos(a2), cy + r_outer * math.sin(a2)
         x3, y3 = cx + r_inner * math.cos(a2), cy + r_inner * math.sin(a2)
         x4, y4 = cx + r_inner * math.cos(a1), cy + r_inner * math.sin(a1)
-        seg_col = oklch_to_hex(0.70, 0.145, h_deg)
         segments.append(
             f'<path d="M {x1:.1f} {y1:.1f} A {r_outer:.1f} {r_outer:.1f} 0 0 1 {x2:.1f} {y2:.1f} '
-            f'L {x3:.1f} {y3:.1f} A {r_inner:.1f} {r_inner:.1f} 0 0 0 {x4:.1f} {y4:.1f} Z" '
-            f'fill="{seg_col}" />'
+            f'L {x3:.1f} {y3:.1f} A {r_inner:.1f} {r_inner:.1f} 0 0 0 {x4:.1f} {y4:.1f} Z" fill="{oklch_to_hex(0.70, 0.145, h_deg)}"/>'
         )
-
-    pts = []
-    markers = []
+    pts, markers = [], []
     for idx, hx in enumerate(hex_colors):
-        L, C, H = rgb_to_oklch(hex_to_rgb(hx))
+        _, C, H = rgb_to_oklch(hex_to_rgb(hx))
         rad_c = min(C / 0.26, 1.0) * (r_outer * 0.90)
         ang = math.radians(H - 90.0)
-        px = cx + rad_c * math.cos(ang)
-        py = cy + rad_c * math.sin(ang)
+        px, py = cx + rad_c * math.cos(ang), cy + rad_c * math.sin(ang)
         pts.append((px, py))
-        markers.append(
-            f'<line x1="{cx:.1f}" y1="{cy:.1f}" x2="{px:.1f}" y2="{py:.1f}" '
-            f'stroke="#444" stroke-width="1.2" stroke-dasharray="3,2" opacity="0.6"/>'
-        )
-        markers.append(
-            f'<circle cx="{px:.1f}" cy="{py:.1f}" r="9" fill="{hx}" stroke="#FFFFFF" stroke-width="2.5"/>'
-        )
-        markers.append(
-            f'<text x="{px:.1f}" y="{py + 3.5:.1f}" text-anchor="middle" font-size="9" '
-            f'font-weight="bold" fill="{ideal_text_color(hx)}">{idx + 1}</text>'
-        )
-
-    poly = ""
-    if len(pts) >= 2:
-        pts_str = " ".join(f"{x:.1f},{y:.1f}" for x, y in pts)
-        poly = (
-            f'<polygon points="{pts_str}" fill="rgba(255,255,255,0.12)" '
-            f'stroke="#222" stroke-width="1.5" stroke-linejoin="round"/>'
-        )
-
+        markers.append(f'<line x1="{cx:.1f}" y1="{cy:.1f}" x2="{px:.1f}" y2="{py:.1f}" stroke="#444" stroke-width="1.2" stroke-dasharray="3,2" opacity="0.6"/>')
+        markers.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="9" fill="{hx}" stroke="#FFFFFF" stroke-width="2.5"/>')
+        markers.append(f'<text x="{px:.1f}" y="{py + 3.5:.1f}" text-anchor="middle" font-size="9" font-weight="bold" fill="{ideal_text_color(hx)}">{idx + 1}</text>')
+    poly = f'<polygon points="{" ".join(f"{x:.1f},{y:.1f}" for x, y in pts)}" fill="rgba(255,255,255,0.12)" stroke="#222" stroke-width="1.5" stroke-linejoin="round"/>' if len(pts) >= 2 else ""
     return clean_html(
         f"""
         <div style="display:flex; justify-content:center;">
-          <svg viewBox="0 0 {size} {size}" xmlns="http://www.w3.org/2000/svg"
-               style="width:100%; max-width:300px; height:auto; background:#FAFAFA; border-radius:14px; border:1px solid #E5E7EB;">
+          <svg viewBox="0 0 {size} {size}" xmlns="http://www.w3.org/2000/svg" style="width:100%; max-width:300px; height:auto; background:#FAFAFA; border-radius:14px; border:1px solid #E5E7EB;">
             {''.join(segments)}
             <circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r_inner:.1f}" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="1"/>
             <text x="{cx:.1f}" y="{cy - 4:.1f}" text-anchor="middle" font-size="11" fill="#555" font-weight="600">OKLCH</text>
             <text x="{cx:.1f}" y="{cy + 11:.1f}" text-anchor="middle" font-size="9" fill="#888">Perceptual</text>
-            {poly}
-            {''.join(markers)}
+            {poly}{''.join(markers)}
           </svg>
         </div>
         """
@@ -1560,66 +1529,29 @@ def render_oklch_wheel_svg(hex_colors: List[str], size: int = 290) -> str:
 
 
 def render_wuxing_pentagram_svg(counts: Dict[str, int], size: int = 300) -> str:
-    """Desenha o diagrama dos 5 Elementos responsivo."""
     cx = cy = size / 2.0
     R = size * 0.34
-    coords = {}
+    coords = {el: (cx + R * math.cos(math.radians(-90.0 + i * 72.0)), cy + R * math.sin(math.radians(-90.0 + i * 72.0))) for i, el in enumerate(WU_XING_ORDER)}
+    ke_lines, sheng_lines, nodes = [], [], []
     for i, el in enumerate(WU_XING_ORDER):
-        ang = math.radians(-90.0 + i * 72.0)
-        coords[el] = (cx + R * math.cos(ang), cy + R * math.sin(ang))
-
-    ke_lines = []
-    for i, el in enumerate(WU_XING_ORDER):
-        target = WU_XING_ORDER[(i + 2) % 5]
+        t_ke, t_sh = WU_XING_ORDER[(i + 2) % 5], WU_XING_ORDER[(i + 1) % 5]
         x1, y1 = coords[el]
-        x2, y2 = coords[target]
-        active = counts[el] > 0 and counts[target] > 0
-        stroke = "#C85A46" if active else "#D1D5DB"
-        width = "2.2" if active else "1.1"
-        ke_lines.append(
-            f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" '
-            f'stroke="{stroke}" stroke-width="{width}" stroke-dasharray="4,3"/>'
-        )
-
-    sheng_lines = []
-    for i, el in enumerate(WU_XING_ORDER):
-        target = WU_XING_ORDER[(i + 1) % 5]
-        x1, y1 = coords[el]
-        x2, y2 = coords[target]
-        active = counts[el] > 0 and counts[target] > 0
-        stroke = "#2E7D5B" if active else "#CBD5E1"
-        width = "3.0" if active else "1.4"
-        sheng_lines.append(
-            f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" '
-            f'stroke="{stroke}" stroke-width="{width}"/>'
-        )
-
-    nodes = []
-    for el in WU_XING_ORDER:
-        x, y = coords[el]
-        cnt = counts[el]
-        sw = WU_XING_DATA[el]["swatch"]
-        opacity = "1.0" if cnt > 0 else "0.35"
-        ring = "#111827" if cnt > 0 else "#CBD5E1"
-        r_node = 25 if cnt > 0 else 21
+        x2, y2 = coords[t_ke]
+        ke_lines.append(f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="{"#C85A46" if counts[el] and counts[t_ke] else "#D1D5DB"}" stroke-width="{"2.2" if counts[el] and counts[t_ke] else "1.1"}" stroke-dasharray="4,3"/>')
+        x3, y3 = coords[t_sh]
+        sheng_lines.append(f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x3:.1f}" y2="{y3:.1f}" stroke="{"#2E7D5B" if counts[el] and counts[t_sh] else "#CBD5E1"}" stroke-width="{"3.0" if counts[el] and counts[t_sh] else "1.4"}"/>')
+        cnt, sw = counts[el], WU_XING_DATA[el]["swatch"]
         nodes.append(
-            f'<g opacity="{opacity}">'
-            f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r_node}" fill="{sw}" stroke="{ring}" stroke-width="2.5"/>'
-            f'<text x="{x:.1f}" y="{y - 2:.1f}" text-anchor="middle" font-size="10" font-weight="700" '
-            f'fill="{ideal_text_color(sw)}">{el}</text>'
-            f'<text x="{x:.1f}" y="{y + 11:.1f}" text-anchor="middle" font-size="9" '
-            f'fill="{ideal_text_color(sw)}">{cnt} cor(es)</text>'
-            f'</g>'
+            f'<g opacity="{"1.0" if cnt else "0.35"}">'
+            f'<circle cx="{x1:.1f}" cy="{y1:.1f}" r="{25 if cnt else 21}" fill="{sw}" stroke="{"#111827" if cnt else "#CBD5E1"}" stroke-width="2.5"/>'
+            f'<text x="{x1:.1f}" y="{y1 - 2:.1f}" text-anchor="middle" font-size="10" font-weight="700" fill="{ideal_text_color(sw)}">{el}</text>'
+            f'<text x="{x1:.1f}" y="{y1 + 11:.1f}" text-anchor="middle" font-size="9" fill="{ideal_text_color(sw)}">{cnt} cor(es)</text></g>'
         )
-
     return clean_html(
         f"""
         <div style="display:flex; justify-content:center;">
-          <svg viewBox="0 0 {size} {size}" xmlns="http://www.w3.org/2000/svg"
-               style="width:100%; max-width:300px; height:auto; background:#FAFAFA; border-radius:14px; border:1px solid #E5E7EB;">
-            {''.join(ke_lines)}
-            {''.join(sheng_lines)}
-            {''.join(nodes)}
+          <svg viewBox="0 0 {size} {size}" xmlns="http://www.w3.org/2000/svg" style="width:100%; max-width:300px; height:auto; background:#FAFAFA; border-radius:14px; border:1px solid #E5E7EB;">
+            {''.join(ke_lines)}{''.join(sheng_lines)}{''.join(nodes)}
             <text x="12" y="{size - 10}" font-size="9.5" fill="#2E7D5B" font-weight="600">━━ Geração (Sheng)</text>
             <text x="{size - 115}" y="{size - 10}" font-size="9.5" fill="#C85A46" font-weight="600">┄┄ Controle (Ke)</text>
           </svg>
@@ -1628,70 +1560,181 @@ def render_wuxing_pentagram_svg(counts: Dict[str, int], size: int = 300) -> str:
     )
 
 
-def render_scene_preview_svg(hex_colors: List[str], mode: str, kelvin: int) -> str:
-    """Preview arquitetônico responsivo aplicando a paleta e luz Kelvin."""
+def render_scene_preview_svg(hex_colors: List[str], mode: str, room_type: str, kelvin: int) -> str:
+    """Gera 10 ilustrações arquitetônicas distintas (5 Interiores + 5 Exteriores/Jardins)."""
     sim = [apply_lighting_simulation(hx, kelvin) for hx in hex_colors]
     c_dom = sim[0]
     c_sec = sim[1] if len(sim) > 1 else sim[0]
     c_acc = sim[2] if len(sim) > 2 else c_sec
     c_ext = sim[3] if len(sim) > 3 else c_dom
+    lamp = "#FFE7B3" if kelvin <= 3000 else ("#FFF5DC" if kelvin <= 4000 else "#F0F8FF")
+    room_xml = room_type.replace("&", "&amp;")
 
-    if mode == "Interior":
-        svg = f"""
-        <svg viewBox="0 0 520 220" xmlns="http://www.w3.org/2000/svg"
-             style="width:100%; height:auto; border-radius:14px; border:1px solid #E5E7EB; display:block;">
-          <rect x="0" y="0" width="520" height="150" fill="{c_dom}"/>
-          <rect x="0" y="0" width="520" height="16" fill="{c_ext}" opacity="0.88"/>
-          <polygon points="0,150 520,150 520,220 0,220" fill="{c_sec}"/>
-          <line x1="0" y1="150" x2="520" y2="150" stroke="#222" stroke-opacity="0.18" stroke-width="1.5"/>
-          <rect x="36" y="34" width="128" height="92" rx="3" fill="#E8F1F5" stroke="#222" stroke-width="4"/>
-          <line x1="100" y1="34" x2="100" y2="126" stroke="#222" stroke-width="3"/>
-          <rect x="208" y="36" width="104" height="62" rx="2" fill="{c_ext}" stroke="#333" stroke-width="2"/>
-          <circle cx="260" cy="67" r="18" fill="{c_acc}"/>
-          <rect x="186" y="114" width="170" height="48" rx="8" fill="{c_sec}" stroke="#222" stroke-opacity="0.25"/>
-          <rect x="196" y="102" width="150" height="24" rx="6" fill="{c_sec}" stroke="#222" stroke-opacity="0.25"/>
-          <rect x="206" y="112" width="28" height="22" rx="4" fill="{c_acc}"/>
-          <rect x="308" y="112" width="28" height="22" rx="4" fill="{c_acc}"/>
-          <rect x="415" y="132" width="34" height="34" rx="4" fill="{c_acc}"/>
-          <ellipse cx="432" cy="112" rx="20" ry="24" fill="#4D774E"/>
-          <ellipse cx="418" cy="120" rx="12" ry="15" fill="#638E5F"/>
-          <text x="14" y="206" font-size="11" font-weight="600" fill="{ideal_text_color(c_sec)}">
-            Simulação Interior • Iluminação {kelvin}K
-          </text>
-        </svg>
-        """
+    if room_type == "Dormitório / Suíte":
+        body = (
+            f'<rect x="0" y="0" width="520" height="152" fill="{c_dom}"/><rect x="0" y="0" width="520" height="15" fill="{c_ext}" opacity="0.9"/>'
+            f'<rect x="130" y="6" width="260" height="3" rx="1.5" fill="{lamp}"/><rect x="0" y="152" width="520" height="68" fill="{c_sec}"/>'
+            f'<line x1="0" y1="152" x2="520" y2="152" stroke="#222" stroke-opacity="0.18" stroke-width="1.5"/>'
+            f'<rect x="125" y="168" width="270" height="30" rx="6" fill="{c_ext}" opacity="0.72" stroke="#222" stroke-opacity="0.12"/>'
+            f'<rect x="26" y="32" width="78" height="86" rx="3" fill="#E8F1F5" stroke="#222" stroke-width="3"/><line x1="65" y1="32" x2="65" y2="118" stroke="#222" stroke-width="2"/>'
+            f'<rect x="155" y="72" width="210" height="58" rx="6" fill="{c_acc}" stroke="#222" stroke-opacity="0.22"/>'
+            f'<rect x="168" y="88" width="184" height="36" rx="6" fill="{c_ext}" stroke="#222" stroke-opacity="0.18"/>'
+            f'<rect x="180" y="92" width="68" height="22" rx="5" fill="#F8F6F2" stroke="#222" stroke-opacity="0.18"/>'
+            f'<rect x="272" y="92" width="68" height="22" rx="5" fill="#F8F6F2" stroke="#222" stroke-opacity="0.18"/>'
+            f'<rect x="164" y="114" width="192" height="52" rx="6" fill="{c_sec}" stroke="#222" stroke-opacity="0.24"/>'
+            f'<rect x="164" y="138" width="192" height="22" rx="3" fill="{c_acc}" opacity="0.92"/>'
+            f'<rect x="172" y="166" width="10" height="10" rx="2" fill="#333"/><rect x="338" y="166" width="10" height="10" rx="2" fill="#333"/>'
+            f'<rect x="118" y="128" width="38" height="38" rx="3" fill="{c_ext}" stroke="#222" stroke-opacity="0.25"/><rect x="133" y="116" width="8" height="12" fill="#444"/>'
+            f'<polygon points="124,116 150,116 146,100 128,100" fill="{lamp}" stroke="#333" stroke-opacity="0.25"/>'
+            f'<rect x="364" y="128" width="38" height="38" rx="3" fill="{c_ext}" stroke="#222" stroke-opacity="0.25"/><rect x="379" y="116" width="8" height="12" fill="#444"/>'
+            f'<polygon points="370,116 396,116 392,100 374,100" fill="{lamp}" stroke="#333" stroke-opacity="0.25"/>'
+            f'<rect x="434" y="34" width="60" height="124" rx="3" fill="{c_ext}" stroke="#222" stroke-opacity="0.28"/>'
+            f'<rect x="440" y="40" width="48" height="112" rx="2" fill="#DCE8EE" opacity="0.65"/><line x1="448" y1="54" x2="478" y2="96" stroke="#FFF" stroke-width="2" opacity="0.65"/>'
+        )
+    elif room_type == "Cozinha / Área Gourmet":
+        body = (
+            f'<rect x="0" y="0" width="520" height="154" fill="{c_dom}"/><rect x="0" y="0" width="520" height="15" fill="{c_ext}" opacity="0.9"/>'
+            f'<rect x="0" y="154" width="520" height="66" fill="{c_sec}"/><line x1="0" y1="154" x2="520" y2="154" stroke="#222" stroke-opacity="0.18" stroke-width="1.5"/>'
+            f'<rect x="32" y="28" width="150" height="44" rx="2" fill="{c_sec}" stroke="#222" stroke-opacity="0.25"/>'
+            f'<line x1="82" y1="28" x2="82" y2="72" stroke="#222" stroke-opacity="0.22"/><line x1="132" y1="28" x2="132" y2="72" stroke="#222" stroke-opacity="0.22"/>'
+            f'<rect x="218" y="15" width="46" height="28" fill="#464A4D"/><polygon points="196,62 286,62 264,43 218,43" fill="#2E3235"/>'
+            f'<rect x="304" y="28" width="110" height="44" rx="2" fill="{c_sec}" stroke="#222" stroke-opacity="0.25"/><line x1="359" y1="28" x2="359" y2="72" stroke="#222" stroke-opacity="0.22"/>'
+            f'<rect x="32" y="72" width="382" height="36" fill="{c_ext}" opacity="0.78"/><rect x="32" y="72" width="382" height="3" fill="{lamp}" opacity="0.9"/>'
+            f'<rect x="28" y="108" width="390" height="8" rx="1" fill="#F2F0EC" stroke="#222" stroke-opacity="0.22"/>'
+            f'<rect x="32" y="116" width="382" height="48" fill="{c_sec}" stroke="#222" stroke-opacity="0.25"/>'
+            f'<rect x="212" y="124" width="60" height="32" rx="3" fill="#232629"/><rect x="220" y="131" width="44" height="18" rx="2" fill="#495057"/>'
+            f'<rect x="424" y="28" width="66" height="136" rx="4" fill="#D2D6D9" stroke="#222" stroke-opacity="0.28"/><line x1="424" y1="74" x2="490" y2="74" stroke="#222" stroke-opacity="0.22"/>'
+            f'<line x1="165" y1="15" x2="165" y2="88" stroke="#222" stroke-width="1.5"/><polygon points="154,98 176,98 171,86 159,86" fill="{c_acc}"/><ellipse cx="165" cy="99" rx="7" ry="2.5" fill="{lamp}"/>'
+            f'<line x1="330" y1="15" x2="330" y2="88" stroke="#222" stroke-width="1.5"/><polygon points="319,98 341,98 336,86 324,86" fill="{c_acc}"/><ellipse cx="330" cy="99" rx="7" ry="2.5" fill="{lamp}"/>'
+            f'<rect x="115" y="146" width="248" height="8" rx="2" fill="{c_ext}" stroke="#222" stroke-opacity="0.25"/><rect x="122" y="154" width="234" height="36" fill="{c_acc}" stroke="#222" stroke-opacity="0.25"/>'
+            f'<rect x="150" y="168" width="32" height="10" rx="3" fill="{c_sec}"/><line x1="158" y1="178" x2="156" y2="196" stroke="#222" stroke-width="2"/><line x1="174" y1="178" x2="176" y2="196" stroke="#222" stroke-width="2"/>'
+            f'<rect x="292" y="168" width="32" height="10" rx="3" fill="{c_sec}"/><line x1="300" y1="178" x2="298" y2="196" stroke="#222" stroke-width="2"/><line x1="316" y1="178" x2="318" y2="196" stroke="#222" stroke-width="2"/>'
+        )
+    elif room_type == "Banheiro / Spa":
+        body = (
+            f'<rect x="0" y="0" width="520" height="156" fill="{c_dom}"/><rect x="0" y="0" width="520" height="14" fill="{c_ext}" opacity="0.9"/>'
+            f'<rect x="0" y="156" width="520" height="64" fill="{c_sec}"/><line x1="0" y1="156" x2="520" y2="156" stroke="#222" stroke-opacity="0.18" stroke-width="1.5"/>'
+            f'<rect x="28" y="20" width="166" height="144" fill="{c_ext}" opacity="0.45"/>'
+            f'<line x1="62" y1="20" x2="62" y2="164" stroke="#222" stroke-opacity="0.12"/><line x1="96" y1="20" x2="96" y2="164" stroke="#222" stroke-opacity="0.12"/>'
+            f'<line x1="130" y1="20" x2="130" y2="164" stroke="#222" stroke-opacity="0.12"/><line x1="164" y1="20" x2="164" y2="164" stroke="#222" stroke-opacity="0.12"/>'
+            f'<rect x="92" y="28" width="30" height="5" rx="2" fill="#2B2E30"/><line x1="107" y1="14" x2="107" y2="28" stroke="#2B2E30" stroke-width="3"/>'
+            f'<line x1="98" y1="38" x2="95" y2="62" stroke="#9AC2D4" stroke-width="1.5" stroke-dasharray="3,3"/><line x1="107" y1="38" x2="107" y2="68" stroke="#9AC2D4" stroke-width="1.5" stroke-dasharray="3,3"/><line x1="116" y1="38" x2="119" y2="62" stroke="#9AC2D4" stroke-width="1.5" stroke-dasharray="3,3"/>'
+            f'<rect x="28" y="20" width="166" height="144" fill="#CBE3EE" fill-opacity="0.22" stroke="#232629" stroke-width="3"/>'
+            f'<circle cx="305" cy="68" r="34" fill="{lamp}" opacity="0.55"/><circle cx="305" cy="68" r="30" fill="#DCE9EF" stroke="#232629" stroke-width="2.5"/>'
+            f'<line x1="288" y1="54" x2="314" y2="82" stroke="#FFF" stroke-width="2.5" opacity="0.65"/>'
+            f'<rect x="234" y="114" width="144" height="8" rx="1.5" fill="#F5F3EE" stroke="#222" stroke-opacity="0.22"/>'
+            f'<rect x="282" y="102" width="46" height="12" rx="4" fill="#FFF" stroke="#222" stroke-opacity="0.25"/><rect x="303" y="92" width="4" height="12" fill="#333"/>'
+            f'<rect x="240" y="122" width="132" height="40" rx="2" fill="{c_acc}" stroke="#222" stroke-opacity="0.24"/><line x1="306" y1="122" x2="306" y2="162" stroke="#222" stroke-opacity="0.24"/>'
+            f'<rect x="404" y="114" width="38" height="30" rx="4" fill="{c_ext}" stroke="#222" stroke-opacity="0.22"/><rect x="404" y="114" width="38" height="6" rx="2" fill="#232629"/>'
+            f'<rect x="456" y="130" width="32" height="34" rx="4" fill="{c_acc}"/><ellipse cx="472" cy="112" rx="18" ry="22" fill="#4D774E"/><ellipse cx="460" cy="120" rx="10" ry="13" fill="#638E5F"/>'
+        )
+    elif room_type == "Escritório / Estúdio":
+        body = (
+            f'<rect x="0" y="0" width="520" height="152" fill="{c_dom}"/><rect x="0" y="0" width="520" height="14" fill="{c_ext}" opacity="0.9"/>'
+            f'<rect x="90" y="5" width="340" height="3" rx="1.5" fill="{lamp}"/><rect x="0" y="152" width="520" height="68" fill="{c_sec}"/>'
+            f'<line x1="0" y1="152" x2="520" y2="152" stroke="#222" stroke-opacity="0.18" stroke-width="1.5"/>'
+            f'<rect x="28" y="30" width="110" height="90" rx="3" fill="#E8F1F5" stroke="#222" stroke-width="3.5"/><line x1="83" y1="30" x2="83" y2="120" stroke="#222" stroke-width="2.5"/>'
+            f'<rect x="374" y="28" width="116" height="128" rx="3" fill="{c_ext}" stroke="#222" stroke-opacity="0.28"/>'
+            f'<line x1="374" y1="60" x2="490" y2="60" stroke="#222" stroke-opacity="0.28" stroke-width="2"/><line x1="374" y1="92" x2="490" y2="92" stroke="#222" stroke-opacity="0.28" stroke-width="2"/><line x1="374" y1="124" x2="490" y2="124" stroke="#222" stroke-opacity="0.28" stroke-width="2"/>'
+            f'<rect x="384" y="38" width="12" height="22" fill="{c_acc}"/><rect x="398" y="42" width="10" height="18" fill="{c_sec}"/><rect x="410" y="36" width="12" height="24" fill="{c_dom}"/>'
+            f'<rect x="444" y="72" width="34" height="20" rx="2" fill="{c_acc}" opacity="0.88"/><circle cx="404" cy="112" r="10" fill="#4E7852"/><rect x="397" y="114" width="14" height="10" rx="2" fill="{c_acc}"/>'
+            f'<rect x="160" y="114" width="190" height="8" rx="2" fill="{c_ext}" stroke="#222" stroke-opacity="0.25"/><rect x="168" y="122" width="7" height="44" fill="#2B2E30"/><rect x="335" y="122" width="7" height="44" fill="#2B2E30"/>'
+            f'<rect x="214" y="66" width="84" height="40" rx="3" fill="#202427" stroke="#111" stroke-width="2"/><rect x="219" y="71" width="74" height="30" rx="1" fill="#DDE8EE"/>'
+            f'<rect x="252" y="106" width="8" height="8" fill="#333"/><rect x="242" y="112" width="28" height="3" rx="1" fill="#333"/>'
+            f'<line x1="186" y1="114" x2="180" y2="86" stroke="#222" stroke-width="2"/><line x1="180" y1="86" x2="196" y2="78" stroke="#222" stroke-width="2"/><circle cx="198" cy="80" r="6" fill="{lamp}" stroke="#333" stroke-opacity="0.3"/>'
+            f'<rect x="234" y="126" width="44" height="32" rx="7" fill="{c_acc}" stroke="#222" stroke-opacity="0.28"/><rect x="230" y="152" width="52" height="10" rx="4" fill="{c_acc}" stroke="#222" stroke-opacity="0.28"/>'
+            f'<line x1="256" y1="162" x2="256" y2="178" stroke="#222" stroke-width="3"/><line x1="238" y1="178" x2="274" y2="178" stroke="#222" stroke-width="3"/>'
+        )
+    elif mode == "Interior":
+        # Sala de Estar / Living
+        body = (
+            f'<rect x="0" y="0" width="520" height="150" fill="{c_dom}"/><rect x="0" y="0" width="520" height="16" fill="{c_ext}" opacity="0.88"/>'
+            f'<polygon points="0,150 520,150 520,220 0,220" fill="{c_sec}"/><line x1="0" y1="150" x2="520" y2="150" stroke="#222" stroke-opacity="0.18" stroke-width="1.5"/>'
+            f'<rect x="36" y="34" width="128" height="92" rx="3" fill="#E8F1F5" stroke="#222" stroke-width="4"/><line x1="100" y1="34" x2="100" y2="126" stroke="#222" stroke-width="3"/>'
+            f'<rect x="208" y="36" width="104" height="62" rx="2" fill="{c_ext}" stroke="#333" stroke-width="2"/><circle cx="260" cy="67" r="18" fill="{c_acc}"/>'
+            f'<rect x="186" y="114" width="170" height="48" rx="8" fill="{c_sec}" stroke="#222" stroke-opacity="0.25"/><rect x="196" y="102" width="150" height="24" rx="6" fill="{c_sec}" stroke="#222" stroke-opacity="0.25"/>'
+            f'<rect x="206" y="112" width="28" height="22" rx="4" fill="{c_acc}"/><rect x="308" y="112" width="28" height="22" rx="4" fill="{c_acc}"/>'
+            f'<rect x="415" y="132" width="34" height="34" rx="4" fill="{c_acc}"/><ellipse cx="432" cy="112" rx="20" ry="24" fill="#4D774E"/><ellipse cx="418" cy="120" rx="12" ry="15" fill="#638E5F"/>'
+        )
+    elif room_type == "Jardim Tropical / Contemporâneo":
+        body = (
+            f'<rect x="0" y="0" width="520" height="118" fill="#DCEAF2"/><rect x="0" y="118" width="520" height="102" fill="{c_sec}"/>'
+            f'<rect x="0" y="74" width="520" height="46" fill="{c_dom}" stroke="#222" stroke-opacity="0.14"/><rect x="188" y="118" width="144" height="102" fill="#4F794D" opacity="0.22"/>'
+            f'<ellipse cx="260" cy="138" rx="34" ry="8" fill="{c_ext}" stroke="#222" stroke-opacity="0.18"/><ellipse cx="242" cy="162" rx="42" ry="10" fill="{c_ext}" stroke="#222" stroke-opacity="0.18"/>'
+            f'<ellipse cx="272" cy="190" rx="52" ry="12" fill="{c_ext}" stroke="#222" stroke-opacity="0.18"/>'
+            f'<rect x="78" y="64" width="10" height="72" fill="#6E5239"/><ellipse cx="58" cy="54" rx="34" ry="12" transform="rotate(-20 58 54)" fill="#3F6E43"/>'
+            f'<ellipse cx="106" cy="52" rx="34" ry="12" transform="rotate(18 106 52)" fill="#4D7D4E"/><ellipse cx="83" cy="40" rx="28" ry="10" fill="#5D8C5A"/>'
+            f'<circle cx="54" cy="136" r="28" fill="#4B744B"/><circle cx="96" cy="144" r="22" fill="#648D5C"/><circle cx="132" cy="148" r="14" fill="{c_acc}"/>'
+            f'<circle cx="428" cy="108" r="38" fill="#3F6942"/><circle cx="468" cy="126" r="30" fill="#588454"/><circle cx="384" cy="138" r="24" fill="#6C9562"/>'
+            f'<circle cx="366" cy="154" r="11" fill="{c_acc}"/><circle cx="386" cy="160" r="9" fill="{c_acc}" opacity="0.9"/>'
+            f'<rect x="330" y="96" width="84" height="10" rx="2" fill="{c_acc}"/><rect x="338" y="106" width="6" height="16" fill="#444"/><rect x="400" y="106" width="6" height="16" fill="#444"/>'
+        )
+    elif room_type == "Jardim Zen / Mineral":
+        body = (
+            f'<rect x="0" y="0" width="520" height="106" fill="#E3ECF0"/><rect x="0" y="60" width="520" height="48" fill="{c_dom}"/><rect x="0" y="108" width="520" height="112" fill="{c_ext}"/>'
+            f'<path d="M 0 128 Q 130 118 260 128 T 520 128" fill="none" stroke="#666" stroke-opacity="0.28" stroke-width="1.5"/>'
+            f'<path d="M 0 144 Q 130 134 260 144 T 520 144" fill="none" stroke="#666" stroke-opacity="0.28" stroke-width="1.5"/>'
+            f'<path d="M 0 160 Q 130 150 260 160 T 520 160" fill="none" stroke="#666" stroke-opacity="0.28" stroke-width="1.5"/>'
+            f'<path d="M 0 176 Q 130 166 260 176 T 520 176" fill="none" stroke="#666" stroke-opacity="0.28" stroke-width="1.5"/>'
+            f'<rect x="42" y="24" width="6" height="90" fill="#547952"/><rect x="56" y="30" width="5" height="84" fill="#688E62"/><rect x="69" y="20" width="6" height="94" fill="#486B46"/>'
+            f'<ellipse cx="48" cy="42" rx="18" ry="6" fill="#5D8458"/><ellipse cx="76" cy="36" rx="18" ry="6" fill="#6E9567"/>'
+            f'<ellipse cx="186" cy="148" rx="44" ry="22" fill="{c_sec}" stroke="#222" stroke-opacity="0.25"/><ellipse cx="232" cy="156" rx="22" ry="12" fill="{c_acc}" stroke="#222" stroke-opacity="0.25"/>'
+            f'<ellipse cx="152" cy="158" rx="18" ry="10" fill="{c_sec}" opacity="0.85"/>'
+            f'<rect x="386" y="138" width="22" height="20" rx="2" fill="{c_sec}"/><rect x="392" y="114" width="10" height="24" fill="{c_sec}"/>'
+            f'<rect x="386" y="102" width="22" height="14" rx="2" fill="{lamp}" stroke="#444" stroke-width="1.5"/><polygon points="376,102 418,102 397,88" fill="{c_acc}"/>'
+            f'<rect x="0" y="198" width="520" height="22" fill="{c_acc}" opacity="0.88"/>'
+        )
+    elif room_type == "Área de Piscina / Lazer":
+        body = (
+            f'<rect x="0" y="0" width="520" height="108" fill="#D9ECF5"/><rect x="0" y="108" width="520" height="112" fill="{c_dom}"/>'
+            f'<rect x="30" y="42" width="170" height="72" fill="{c_ext}" stroke="#222" stroke-opacity="0.16"/><rect x="24" y="34" width="184" height="10" fill="{c_acc}"/>'
+            f'<line x1="48" y1="44" x2="48" y2="114" stroke="{c_acc}" stroke-width="5"/><line x1="184" y1="44" x2="184" y2="114" stroke="{c_acc}" stroke-width="5"/>'
+            f'<polygon points="150,136 476,136 498,196 116,196" fill="#4BA3BF" stroke="#FFF" stroke-width="4"/>'
+            f'<line x1="176" y1="154" x2="270" y2="154" stroke="#FFF" stroke-opacity="0.5" stroke-width="2"/><line x1="310" y1="172" x2="440" y2="172" stroke="#FFF" stroke-opacity="0.45" stroke-width="2"/>'
+            f'<rect x="44" y="132" width="60" height="10" rx="3" fill="{c_sec}"/><polygon points="44,132 58,118 66,120 52,132" fill="{c_sec}"/><rect x="52" y="128" width="14" height="6" rx="2" fill="{c_acc}"/>'
+            f'<rect x="34" y="160" width="60" height="10" rx="3" fill="{c_sec}"/><polygon points="34,160 48,146 56,148 42,160" fill="{c_sec}"/><rect x="42" y="156" width="14" height="6" rx="2" fill="{c_acc}"/>'
+            f'<line x1="258" y1="74" x2="258" y2="124" stroke="#444" stroke-width="2.5"/><polygon points="214,82 302,82 258,56" fill="{c_acc}"/>'
+            f'<circle cx="446" cy="96" r="32" fill="#4A774B"/><circle cx="480" cy="110" r="24" fill="#638E5C"/><rect x="442" y="114" width="8" height="18" fill="#5D4433"/>'
+        )
+    elif room_type == "Varanda / Pátio Integrado":
+        body = (
+            f'<rect x="0" y="0" width="520" height="148" fill="{c_dom}"/><rect x="0" y="0" width="520" height="24" fill="{c_acc}" opacity="0.92"/>'
+            f'<line x1="65" y1="0" x2="65" y2="24" stroke="#222" stroke-opacity="0.22" stroke-width="2"/><line x1="130" y1="0" x2="130" y2="24" stroke="#222" stroke-opacity="0.22" stroke-width="2"/>'
+            f'<line x1="195" y1="0" x2="195" y2="24" stroke="#222" stroke-opacity="0.22" stroke-width="2"/><line x1="260" y1="0" x2="260" y2="24" stroke="#222" stroke-opacity="0.22" stroke-width="2"/>'
+            f'<line x1="325" y1="0" x2="325" y2="24" stroke="#222" stroke-opacity="0.22" stroke-width="2"/><line x1="390" y1="0" x2="390" y2="24" stroke="#222" stroke-opacity="0.22" stroke-width="2"/>'
+            f'<rect x="0" y="148" width="520" height="72" fill="{c_sec}"/><line x1="0" y1="148" x2="520" y2="148" stroke="#222" stroke-opacity="0.18" stroke-width="1.5"/>'
+            f'<rect x="30" y="32" width="186" height="116" fill="#DCEAF2" stroke="#202427" stroke-width="4"/><line x1="92" y1="32" x2="92" y2="148" stroke="#202427" stroke-width="3"/><line x1="154" y1="32" x2="154" y2="148" stroke="#202427" stroke-width="3"/>'
+            f'<circle cx="72" cy="116" r="24" fill="#527C52" opacity="0.72"/><circle cx="176" cy="110" r="28" fill="#638E5F" opacity="0.72"/>'
+            f'<line x1="322" y1="24" x2="322" y2="66" stroke="#222" stroke-width="1.5"/><ellipse cx="322" cy="70" rx="18" ry="8" fill="{lamp}" stroke="#333" stroke-opacity="0.25"/>'
+            f'<rect x="256" y="114" width="132" height="8" rx="2" fill="{c_ext}" stroke="#222" stroke-opacity="0.25"/><line x1="270" y1="122" x2="270" y2="164" stroke="#222" stroke-width="3"/><line x1="374" y1="122" x2="374" y2="164" stroke="#222" stroke-width="3"/>'
+            f'<rect x="234" y="126" width="22" height="24" rx="4" fill="{c_acc}"/><rect x="388" y="126" width="22" height="24" rx="4" fill="{c_acc}"/>'
+            f'<rect x="434" y="126" width="60" height="34" rx="3" fill="{c_ext}" stroke="#222" stroke-opacity="0.24"/><circle cx="450" cy="112" r="18" fill="#4A774B"/><circle cx="476" cy="110" r="20" fill="#628E5B"/>'
+        )
     else:
-        svg = f"""
-        <svg viewBox="0 0 520 220" xmlns="http://www.w3.org/2000/svg"
-             style="width:100%; height:auto; border-radius:14px; border:1px solid #E5E7EB; display:block;">
-          <rect x="0" y="0" width="520" height="125" fill="#DCEAF2"/>
-          <rect x="0" y="125" width="520" height="95" fill="{c_sec}"/>
-          <rect x="75" y="42" width="250" height="108" fill="{c_dom}" stroke="#222" stroke-opacity="0.15"/>
-          <rect x="65" y="36" width="270" height="14" fill="{c_ext}"/>
-          <rect x="108" y="66" width="112" height="84" fill="#2A3942" stroke="#181818" stroke-width="3"/>
-          <rect x="114" y="72" width="48" height="72" fill="#8FB3C4" opacity="0.55"/>
-          <rect x="166" y="72" width="48" height="72" fill="#8FB3C4" opacity="0.45"/>
-          <rect x="242" y="66" width="62" height="84" fill="{c_acc}"/>
-          <polygon points="140,150 205,150 245,220 100,220" fill="{c_ext}" opacity="0.9"/>
-          <circle cx="408" cy="112" r="38" fill="#4B744B"/>
-          <circle cx="448" cy="126" r="28" fill="#658D5B"/>
-          <rect x="404" y="144" width="10" height="32" fill="#5D4433"/>
-          <ellipse cx="44" cy="144" rx="28" ry="18" fill="#527C52"/>
-          <circle cx="366" cy="158" r="14" fill="{c_acc}"/>
-          <circle cx="384" cy="166" r="10" fill="{c_acc}" opacity="0.85"/>
-          <text x="14" y="206" font-size="11" font-weight="600" fill="{ideal_text_color(c_sec)}">
-            Simulação Exterior &amp; Jardim • Luz Natural {kelvin}K
-          </text>
+        # Fachada Residencial
+        body = (
+            f'<rect x="0" y="0" width="520" height="125" fill="#DCEAF2"/><rect x="0" y="125" width="520" height="95" fill="{c_sec}"/>'
+            f'<rect x="75" y="42" width="250" height="108" fill="{c_dom}" stroke="#222" stroke-opacity="0.15"/><rect x="65" y="36" width="270" height="14" fill="{c_ext}"/>'
+            f'<rect x="108" y="66" width="112" height="84" fill="#2A3942" stroke="#181818" stroke-width="3"/><rect x="114" y="72" width="48" height="72" fill="#8FB3C4" opacity="0.55"/><rect x="166" y="72" width="48" height="72" fill="#8FB3C4" opacity="0.45"/>'
+            f'<rect x="242" y="66" width="62" height="84" fill="{c_acc}"/><polygon points="140,150 205,150 245,220 100,220" fill="{c_ext}" opacity="0.9"/>'
+            f'<circle cx="408" cy="112" r="38" fill="#4B744B"/><circle cx="448" cy="126" r="28" fill="#658D5B"/><rect x="404" y="144" width="10" height="32" fill="#5D4433"/>'
+            f'<ellipse cx="44" cy="144" rx="28" ry="18" fill="#527C52"/><circle cx="366" cy="158" r="14" fill="{c_acc}"/><circle cx="384" cy="166" r="10" fill="{c_acc}" opacity="0.85"/>'
+        )
+
+    return clean_html(
+        f"""
+        <svg viewBox="0 0 520 220" xmlns="http://www.w3.org/2000/svg" style="width:100%; height:auto; border-radius:14px; border:1px solid #E5E7EB; display:block;">
+          {body}
+          <rect x="10" y="191" width="322" height="21" rx="6" fill="rgba(17,24,39,0.72)"/>
+          <text x="20" y="205" font-size="10.5" font-weight="600" fill="#F9FAFB">{room_xml} • Iluminação {kelvin}K</text>
         </svg>
         """
-    return clean_html(svg)
+    )
 
 
 def render_palette_cards(palette_items: List[Dict], kelvin: int):
-    """Renderiza cartões em CSS Grid responsivo (2 por linha no celular, linha cheia no desktop)."""
     goethe_pcts = goethe_area_proportions([p["hex"] for p in palette_items])
     cards_html = []
-
     for idx, item in enumerate(palette_items):
         hx = item["hex"]
         sim_hx = apply_lighting_simulation(hx, kelvin)
@@ -1702,7 +1745,6 @@ def render_palette_cards(palette_items: List[Dict], kelvin: int):
         el = classify_color_wuxing(hx)
         txt = ideal_text_color(sim_hx)
         label = item.get("nome") or item.get("role", f"Cor {idx + 1}")
-
         cards_html.append(
             f"""
             <div class="swatch-card">
@@ -1722,49 +1764,34 @@ def render_palette_cards(palette_items: List[Dict], kelvin: int):
             </div>
             """
         )
-
-    full_html = clean_html(f'<div class="palette-grid">{"".join(cards_html)}</div>')
-    st.markdown(full_html, unsafe_allow_html=True)
+    st.markdown(clean_html(f'<div class="palette-grid">{"".join(cards_html)}</div>'), unsafe_allow_html=True)
 
 
-def render_validation_panel(
-    hex_colors: List[str],
-    wx_analysis: Dict,
-    project_mode: str,
-    room_type: str,
-):
-    """Renderiza validação visual dos 3 índices (LRV Médio, Máx. WCAG e Wu Xing)."""
+def render_validation_panel(hex_colors: List[str], wx_analysis: Dict, project_mode: str, room_type: str):
     val = validate_palette_metrics(hex_colors, wx_analysis, project_mode, room_type)
     badge_styles = {
         "Ideal": "background:#15803D; color:#FFFFFF;",
         "Adequado": "background:#0369A1; color:#FFFFFF;",
         "Atenção": "background:#B45309; color:#FFFFFF;",
     }
-
     cards = []
     for key in ("lrv", "wcag", "wuxing"):
-        item = val[key]
-        bstyle = badge_styles[item["status"]]
-        extra_html = (
-            f'<div class="val-desc" style="margin-top:5px; opacity:0.82;"><i>{item["extra"]}</i></div>'
-            if item["extra"]
-            else ""
-        )
+        it = val[key]
+        extra_html = f'<div class="val-desc" style="margin-top:5px; opacity:0.82;"><i>{it["extra"]}</i></div>' if it["extra"] else ""
         cards.append(
             f"""
             <div class="val-card">
               <div class="val-head">
-                <div class="val-title">{item['label']}</div>
-                <div class="val-badge" style="{bstyle}">{item['status']}</div>
+                <div class="val-title">{it['label']}</div>
+                <div class="val-badge" style="{badge_styles[it['status']]}">{it['status']}</div>
               </div>
-              <div class="val-value">{item['value_str']}</div>
-              <div class="val-range">{item['band']}</div>
-              <div class="val-desc">{item['desc']}</div>
+              <div class="val-value">{it['value_str']}</div>
+              <div class="val-range">{it['band']}</div>
+              <div class="val-desc">{it['desc']}</div>
               {extra_html}
             </div>
             """
         )
-
     st.markdown("##### ✅ Validação Técnica da Paleta")
     st.markdown(clean_html(f'<div class="val-grid">{"".join(cards)}</div>'), unsafe_allow_html=True)
 
@@ -1786,7 +1813,7 @@ def render_validation_panel(
             - **Acima de 13.0:1:** contraste extremo; suavize com luz quente (2700K–3000K) ou materiais orgânicos.
 
             **3. Wu Xing (Elementos Presentes: x / 5)**
-            - **1 / 5:** foco único; peça outros elementos via materiais físicos (plantas, pedra, madeira, metais).
+            - **1 / 5:** foco único; introduza outros elementos via materiais físicos (plantas, pedra, madeira, metais).
             - **2 / 5 a 3 / 5:** ideal para ambientes específicos (quartos, escritórios, banheiros) com unidade visual limpa.
             - **3 / 5 a 4 / 5:** faixa mais equilibrada para áreas sociais, varandas e jardins.
             - **5 / 5:** completo em teoria; deixe 1 ou 2 elementos apenas em detalhes sutis (luz quente, vegetação) para não carregar.
@@ -1795,53 +1822,36 @@ def render_validation_panel(
 
 
 def render_missing_elements_guidance(wx_analysis: Dict, mode: str):
-    """
-    Exibe alertas de tensão (Ke) ou falta de elementos com exemplos concretos de
-    materiais naturais do elemento que deve ser introduzido.
-    """
     mediators = wx_analysis.get("mediators", [])
     if not mediators:
         return
-
     key_mat = "materiais_interior" if mode == "Interior" else "materiais_exterior"
     titulo_modo = "Interiores" if mode == "Interior" else "Exteriores / Jardins"
-
     for med in mediators:
         el = med["element"]
         info = WU_XING_DATA[el]
         mats_li = "".join(f"<li>{m}</li>" for m in info[key_mat])
-        badge_dot = (
-            f'<span style="display:inline-block; width:12px; height:12px; border-radius:50%; '
-            f'background:{info["swatch"]}; vertical-align:middle; margin-right:6px; '
-            f'border:1px solid rgba(0,0,0,0.25);"></span>'
+        dot = f'<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:{info["swatch"]};vertical-align:middle;margin-right:6px;border:1px solid rgba(0,0,0,0.25);"></span>'
+        st.markdown(
+            clean_html(
+                f"""
+                <div class="missing-box">
+                  <div class="missing-title">⚠️ {med['headline']}</div>
+                  <div class="missing-sub">{med['why']}</div>
+                  <div style="font-size:12.5px; font-weight:700; margin-bottom:5px;">{dot}Exemplos de materiais naturais de {el} ({info['hanzi']}) para {titulo_modo}:</div>
+                  <ul class="missing-list">{mats_li}</ul>
+                  <div class="missing-meta"><b>Cores-chave:</b> {info['cores_chave']} | <b>Formas:</b> {info['formas']} | <b>Baguá:</b> {info['direcao']}</div>
+                </div>
+                """
+            ),
+            unsafe_allow_html=True,
         )
-        block_html = clean_html(
-            f"""
-            <div class="missing-box">
-              <div class="missing-title">⚠️ {med['headline']}</div>
-              <div class="missing-sub">{med['why']}</div>
-              <div style="font-size:12.5px; font-weight:700; margin-bottom:5px;">
-                {badge_dot}Exemplos de materiais naturais de {el} ({info['hanzi']}) para {titulo_modo}:
-              </div>
-              <ul class="missing-list">{mats_li}</ul>
-              <div class="missing-meta">
-                <b>Cores-chave:</b> {info['cores_chave']} | <b>Formas:</b> {info['formas']} | <b>Baguá:</b> {info['direcao']}
-              </div>
-            </div>
-            """
-        )
-        st.markdown(block_html, unsafe_allow_html=True)
 
 
 def render_material_recommendations(elements: List[str], mode: str):
-    unique_els = []
-    for e in elements:
-        if e not in unique_els:
-            unique_els.append(e)
-
+    unique_els = list(dict.fromkeys(elements))
     key_mat = "materiais_interior" if mode == "Interior" else "materiais_exterior"
     titulo_modo = "Interiores" if mode == "Interior" else "Exteriores e Jardins"
-
     st.markdown(f"#### 🧱 Materiais Naturais dos Elementos Ativos — **{titulo_modo}**")
     for idx, el in enumerate(unique_els):
         info = WU_XING_DATA[el]
@@ -1849,37 +1859,26 @@ def render_material_recommendations(elements: List[str], mode: str):
             st.markdown("**Materiais recomendados:**")
             for m in info[key_mat]:
                 st.markdown(f"- {m}")
-            st.caption(
-                f"**Formas:** {info['formas']}  \n"
-                f"**Baguá:** {info['direcao']} • **Polaridade:** {info['yin_yang']}"
-            )
+            st.caption(f"**Formas:** {info['formas']}  \n**Baguá:** {info['direcao']} • **Polaridade:** {info['yin_yang']}")
 
 
 # =============================================================================
 # 5. EXPORTAÇÃO EM MARKDOWN & PDF EDITORIAL (REPORTLAB)
 # =============================================================================
-
 def build_export_markdown(
-    title: str,
-    palette_items: List[Dict],
-    mode: str,
-    room_type: str,
-    kelvin: int,
-    extra_notes: Optional[Dict[str, str]] = None,
+    title: str, palette_items: List[Dict], mode: str, room_type: str, kelvin: int, extra_notes: Optional[Dict[str, str]] = None
 ) -> str:
     hexes = [p["hex"] for p in palette_items]
     goethe = goethe_area_proportions(hexes)
     wx = analyze_wuxing_balance(hexes)
     val = validate_palette_metrics(hexes, wx, mode, room_type)
-
     lines = [
         f"# Memorial Cromático & Feng Shui — {title}",
-        f"- **Aplicação:** {mode} — {room_type}",
-        f"- **Iluminação de referência:** {kelvin}K",
+        f"- **Aplicação:** {mode} — {room_type} | **Iluminação:** {kelvin}K",
         f"- **Equilíbrio Yin/Yang:** {wx['yin_yang']} (LRV médio: {wx['avg_lrv']}%)",
         "",
         "## 1. Paleta & Dados Matemáticos",
-        "| # | Papel / Nome | HEX | RGB | CMYK | OKLCH (L, C, H) | LRV (%) | Área Goethe | Elemento Wu Xing |",
+        "| # | Papel / Nome | HEX | RGB | CMYK | OKLCH (L, C, H) | LRV (%) | Área Goethe | Elemento |",
         "|---|---|---|---|---|---|---|---|---|",
     ]
     for i, item in enumerate(palette_items):
@@ -1887,12 +1886,8 @@ def build_export_markdown(
         rgb = hex_to_rgb(hx)
         cmyk = rgb_to_cmyk(rgb)
         L, C, H = rgb_to_oklch(rgb)
-        el = classify_color_wuxing(hx)
         name = item.get("nome") or item.get("role", f"Cor {i + 1}")
-        lines.append(
-            f"| {i + 1} | {name} | `{hx}` | {rgb} | {cmyk} | ({L:.2f}, {C:.3f}, {H:.0f}°) | "
-            f"{lrv_percent(rgb):.1f}% | {goethe[i]}% | {el} |"
-        )
+        lines.append(f"| {i+1} | {name} | `{hx}` | {rgb} | {cmyk} | ({L:.2f}, {C:.3f}, {H:.0f}°) | {lrv_percent(rgb):.1f}% | {goethe[i]}% | {classify_color_wuxing(hx)} |")
 
     lines += [
         "",
@@ -1901,144 +1896,91 @@ def build_export_markdown(
         f"- **Máx. WCAG ({val['wcag']['value_str']} — {val['wcag']['status']}):** {val['wcag']['band']}. {val['wcag']['desc']}",
         f"- **Wu Xing ({val['wuxing']['value_str']} — {val['wuxing']['status']}):** {val['wuxing']['band']}. {val['wuxing']['desc']}",
     ]
-
     if extra_notes:
-        lines += ["", "## 3. Diretrizes de Aplicação (Sanzo Wada)"]
-        for k, v in extra_notes.items():
-            lines.append(f"- **{k}:** {v}")
-
-    lines += ["", "## 4. Diagnóstico Feng Shui (Wu Xing)"]
-    lines.append(f"- **Elementos presentes:** {', '.join(wx['present'])}")
-    lines.append(f"- **Relações de Geração (Sheng):** {', '.join(wx['sheng_pairs']) or 'Nenhuma'}")
-    lines.append(f"- **Relações de Controle (Ke):** {', '.join(wx['ke_pairs']) or 'Nenhuma'}")
+        lines += ["", "## 3. Diretrizes de Aplicação"] + [f"- **{k}:** {v}" for k, v in extra_notes.items()]
 
     key_mat = "materiais_interior" if mode == "Interior" else "materiais_exterior"
+    lines += [
+        "",
+        "## 4. Diagnóstico Feng Shui (Wu Xing)",
+        f"- **Elementos presentes:** {', '.join(wx['present'])}",
+        f"- **Geração (Sheng):** {', '.join(wx['sheng_pairs']) or 'Nenhuma'} | **Controle (Ke):** {', '.join(wx['ke_pairs']) or 'Nenhuma'}",
+    ]
     if wx["mediators"]:
         lines += ["", "### Materiais Faltantes / Elementos Mediadores a Introduzir"]
         for med in wx["mediators"]:
-            el = med["element"]
             lines.append(f"- **{med['headline']}** ({med['why']})")
-            for m in WU_XING_DATA[el][key_mat]:
-                lines.append(f"  - {m}")
+            lines.extend(f"  - {m}" for m in WU_XING_DATA[med["element"]][key_mat])
 
     lines += ["", f"## 5. Materiais Naturais dos Elementos Ativos ({mode})"]
     for el in wx["present"]:
         lines.append(f"### {el} ({WU_XING_DATA[el]['hanzi']})")
-        for m in WU_XING_DATA[el][key_mat]:
-            lines.append(f"- {m}")
+        lines.extend(f"- {m}" for m in WU_XING_DATA[el][key_mat])
     return "\n".join(lines)
 
 
 def pdf_safe_text(text: str) -> str:
-    """
-    Sanitiza texto para fontes padrão Latin-1 do ReportLab (Helvetica),
-    evitando caracteres fora de Latin-1 (emojis, hanzi, setas) e escapando XML.
-    """
-    replacements = {
-        "→": "->",
-        "⊣": "x (controla)",
-        "•": "|",
-        "—": "-",
-        "–": "-",
-        "ΔE₀₀": "Delta E00",
-        "ΔE": "Delta E",
-        "φ": "phi",
-        "≈": "~",
-        "≥": ">=",
-        "≤": "<=",
-    }
+    rep = {"→": "->", "⊣": "x (controla)", "•": "|", "—": "-", "–": "-", "ΔE₀₀": "Delta E00", "ΔE": "Delta E", "φ": "phi", "≈": "~", "≥": ">=", "≤": "<="}
     out = str(text)
-    for src, dst in replacements.items():
+    for src, dst in rep.items():
         out = out.replace(src, dst)
-    out = out.encode("latin-1", errors="ignore").decode("latin-1")
-    out = re.sub(r"\s{2,}", " ", out).strip()
-    out = out.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    return out
+    out = re.sub(r"\s{2,}", " ", out.encode("latin-1", errors="ignore").decode("latin-1")).strip()
+    return out.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 if REPORTLAB_AVAILABLE:
 
     class ProportionBarFlowable(Flowable):
-        """Barra vetorial proporcional de Goethe/60-30-10 com rótulos internos legíveis."""
-
-        def __init__(self, hex_colors: List[str], pcts: List[float], width: float, height: float = 12 * mm):
+        def __init__(self, hex_colors: List[str], pcts: List[float], width: float, height: float = 8.5 * mm):
             super().__init__()
-            self.hex_colors = hex_colors
-            self.pcts = pcts
-            self.width = width
-            self.height = height
+            self.hex_colors, self.pcts, self.width, self.height = hex_colors, pcts, width, height
 
         def wrap(self, availWidth, availHeight):
             self.width = min(self.width, availWidth)
             return self.width, self.height
 
         def draw(self):
-            c = self.canv
-            total = sum(self.pcts) or 100.0
-            x = 0.0
+            c, total, x = self.canv, sum(self.pcts) or 100.0, 0.0
             for hx, pct in zip(self.hex_colors, self.pcts):
                 seg_w = (pct / total) * self.width
                 c.setFillColor(colors.HexColor(hx))
-                c.setStrokeColor(colors.HexColor("#FFFFFF"))
+                c.setStrokeColor(colors.white)
                 c.setLineWidth(0.8)
                 c.rect(x, 0, seg_w, self.height, stroke=1, fill=1)
                 if seg_w >= 18 * mm:
-                    txt_col = ideal_text_color(hx)
-                    c.setFillColor(colors.HexColor(txt_col))
+                    c.setFillColor(colors.HexColor(ideal_text_color(hx)))
                     c.setFont("Helvetica-Bold", 7.5)
-                    c.drawCentredString(x + seg_w / 2.0, self.height / 2.0 - 2.6, f"{pct:.1f}%")
+                    c.drawCentredString(x + seg_w / 2.0, self.height / 2.0 - 2.5, f"{pct:.1f}%")
                 x += seg_w
             c.setStrokeColor(colors.HexColor("#D6CFC4"))
             c.setLineWidth(0.6)
             c.rect(0, 0, self.width, self.height, stroke=1, fill=0)
 
     class PaletteAccentStripe(Flowable):
-        """Faixa fina decorativa usando as cores da própria paleta do projeto."""
-
         def __init__(self, hex_colors: List[str], width: float, height: float = 3.2 * mm):
             super().__init__()
-            self.hex_colors = hex_colors
-            self.width = width
-            self.height = height
+            self.hex_colors, self.width, self.height = hex_colors, width, height
 
         def wrap(self, availWidth, availHeight):
             self.width = min(self.width, availWidth)
             return self.width, self.height
 
         def draw(self):
-            c = self.canv
-            n = max(len(self.hex_colors), 1)
-            seg_w = self.width / n
+            seg_w = self.width / max(len(self.hex_colors), 1)
             for i, hx in enumerate(self.hex_colors):
-                c.setFillColor(colors.HexColor(hx))
-                c.rect(i * seg_w, 0, seg_w, self.height, stroke=0, fill=1)
+                self.canv.setFillColor(colors.HexColor(hx))
+                self.canv.rect(i * seg_w, 0, seg_w, self.height, stroke=0, fill=1)
 
 
 def build_export_pdf(
-    title: str,
-    subtitle: str,
-    palette_items: List[Dict],
-    mode: str,
-    room_type: str,
-    kelvin: int,
-    extra_notes: Optional[Dict[str, str]] = None,
+    title: str, subtitle: str, palette_items: List[Dict], mode: str, room_type: str, kelvin: int, extra_notes: Optional[Dict[str, str]] = None
 ) -> Optional[bytes]:
-    """
-    Gera PDF editorial de apresentação de interiores/jardins com:
-    - paleta integrada à identidade visual da página,
-    - quebra de texto automática e alinhamento limpo,
-    - validação LRV / WCAG / Wu Xing,
-    - materiais faltantes (mediadores) e ativos.
-    """
     if not REPORTLAB_AVAILABLE:
         return None
-
     buf = io.BytesIO()
     page_w, page_h = A4
-    margin_x = 16 * mm
-    margin_top = 18 * mm
-    margin_bottom = 17 * mm
-    content_w = page_w - 2 * margin_x
+    mx, mt, mb = 16 * mm, 18 * mm, 17 * mm
+    cw = page_w - 2 * mx
 
     hexes = [p["hex"] for p in palette_items]
     sim_hexes = [apply_lighting_simulation(hx, kelvin) for hx in hexes]
@@ -2046,553 +1988,149 @@ def build_export_pdf(
     wx = analyze_wuxing_balance(hexes)
     val = validate_palette_metrics(hexes, wx, mode, room_type)
 
-    # Paleta editorial base (quente, natural, apresentação de arquitetura/paisagismo)
-    col_paper = colors.HexColor("#FAF7F2")
-    col_card = colors.HexColor("#F3EEE6")
-    col_ink = colors.HexColor("#232422")
-    col_muted = colors.HexColor("#5E5C56")
-    col_line = colors.HexColor("#DDD5C9")
+    col_paper, col_card = colors.HexColor("#FAF7F2"), colors.HexColor("#F3EEE6")
+    col_ink, col_muted, col_line = colors.HexColor("#232422"), colors.HexColor("#5E5C56"), colors.HexColor("#DDD5C9")
+    accent_hex = sorted(hexes, key=lambda h: relative_luminance(hex_to_rgb(h)))[0] if hexes else "#3E5245"
+    col_accent = colors.HexColor("#3B4A41" if relative_luminance(hex_to_rgb(accent_hex)) > 0.42 else accent_hex)
 
-    # Cor de destaque editorial herdada da cor mais profunda/equilibrada da paleta
-    sorted_by_l = sorted(hexes, key=lambda h: relative_luminance(hex_to_rgb(h)))
-    accent_hex = sorted_by_l[0] if sorted_by_l else "#3E5245"
-    if relative_luminance(hex_to_rgb(accent_hex)) > 0.42:
-        accent_hex = "#3B4A41"
-    col_accent = colors.HexColor(accent_hex)
+    st_kicker = ParagraphStyle("k", fontName="Helvetica-Bold", fontSize=7.5, leading=10, textColor=colors.HexColor("#EAE3D7"))
+    st_title = ParagraphStyle("t", fontName="Helvetica-Bold", fontSize=15.5, leading=19.5, textColor=colors.white)
+    st_sub = ParagraphStyle("s", fontName="Helvetica", fontSize=9, leading=12.5, textColor=colors.HexColor("#F2ECE3"))
+    st_h2 = ParagraphStyle("h2", fontName="Helvetica-Bold", fontSize=11.5, leading=15, textColor=col_accent, spaceBefore=8, spaceAfter=4)
+    st_body = ParagraphStyle("b", fontName="Helvetica", fontSize=8.8, leading=12.4, textColor=col_ink)
+    st_small = ParagraphStyle("sm", fontName="Helvetica", fontSize=7.8, leading=10.8, textColor=col_muted)
+    st_bullet = ParagraphStyle("bl", fontName="Helvetica", fontSize=8.5, leading=11.8, textColor=col_ink, leftIndent=10, firstLineIndent=-7, spaceAfter=2.2)
+    st_th = ParagraphStyle("th", fontName="Helvetica-Bold", fontSize=7.6, leading=9.6, textColor=colors.white, alignment=TA_CENTER)
+    st_tc = ParagraphStyle("tc", fontName="Helvetica", fontSize=7.6, leading=9.8, textColor=col_ink, alignment=TA_CENTER)
+    st_tl = ParagraphStyle("tl", fontName="Helvetica", fontSize=7.6, leading=9.8, textColor=col_ink, alignment=TA_LEFT)
 
-    st_kicker = ParagraphStyle(
-        "kicker",
-        fontName="Helvetica-Bold",
-        fontSize=7.5,
-        leading=10,
-        textColor=colors.HexColor("#EAE3D7"),
-        alignment=TA_LEFT,
-    )
-    st_title = ParagraphStyle(
-        "title",
-        fontName="Helvetica-Bold",
-        fontSize=15.5,
-        leading=19.5,
-        textColor=colors.white,
-        alignment=TA_LEFT,
-    )
-    st_sub = ParagraphStyle(
-        "sub",
-        fontName="Helvetica",
-        fontSize=9,
-        leading=12.5,
-        textColor=colors.HexColor("#F2ECE3"),
-        alignment=TA_LEFT,
-    )
-    st_h2 = ParagraphStyle(
-        "h2",
-        fontName="Helvetica-Bold",
-        fontSize=11.5,
-        leading=15,
-        textColor=col_accent,
-        spaceBefore=8,
-        spaceAfter=4,
-        alignment=TA_LEFT,
-    )
-    st_body = ParagraphStyle(
-        "body",
-        fontName="Helvetica",
-        fontSize=8.8,
-        leading=12.4,
-        textColor=col_ink,
-        alignment=TA_LEFT,
-    )
-    st_small = ParagraphStyle(
-        "small",
-        fontName="Helvetica",
-        fontSize=7.8,
-        leading=10.8,
-        textColor=col_muted,
-        alignment=TA_LEFT,
-    )
-    st_bullet = ParagraphStyle(
-        "bullet",
-        fontName="Helvetica",
-        fontSize=8.5,
-        leading=11.8,
-        textColor=col_ink,
-        leftIndent=10,
-        firstLineIndent=-7,
-        spaceAfter=2.2,
-        alignment=TA_LEFT,
-    )
-    st_tbl_hdr = ParagraphStyle(
-        "tbl_hdr",
-        fontName="Helvetica-Bold",
-        fontSize=7.6,
-        leading=9.6,
-        textColor=colors.white,
-        alignment=TA_CENTER,
-    )
-    st_tbl_cell = ParagraphStyle(
-        "tbl_cell",
-        fontName="Helvetica",
-        fontSize=7.6,
-        leading=9.8,
-        textColor=col_ink,
-        alignment=TA_CENTER,
-    )
-    st_tbl_cell_left = ParagraphStyle(
-        "tbl_cell_left",
-        fontName="Helvetica",
-        fontSize=7.6,
-        leading=9.8,
-        textColor=col_ink,
-        alignment=TA_LEFT,
-    )
-
-    def draw_page_chrome(canvas, doc_obj):
+    def draw_chrome(canvas, doc_obj):
         canvas.saveState()
         canvas.setFillColor(col_paper)
         canvas.rect(0, 0, page_w, page_h, stroke=0, fill=1)
         canvas.setFillColor(colors.white)
-        canvas.rect(
-            margin_x - 4 * mm,
-            margin_bottom - 3 * mm,
-            content_w + 8 * mm,
-            page_h - margin_top - margin_bottom + 6 * mm,
-            stroke=0,
-            fill=1,
-        )
-
+        canvas.rect(mx - 4 * mm, mb - 3 * mm, cw + 8 * mm, page_h - mt - mb + 6 * mm, stroke=0, fill=1)
         canvas.setStrokeColor(col_line)
         canvas.setLineWidth(0.6)
-        canvas.line(margin_x, margin_bottom - 5 * mm, page_w - margin_x, margin_bottom - 5 * mm)
+        canvas.line(mx, mb - 5 * mm, page_w - mx, mb - 5 * mm)
         canvas.setFont("Helvetica", 7.3)
         canvas.setFillColor(col_muted)
-        footer_left = pdf_safe_text(f"Estudo Cromático & Feng Shui | {mode} - {room_type} ({kelvin}K)")
-        canvas.drawString(margin_x, margin_bottom - 9.5 * mm, footer_left)
-        canvas.drawRightString(page_w - margin_x, margin_bottom - 9.5 * mm, f"Página {doc_obj.page}")
+        canvas.drawString(mx, mb - 9.5 * mm, pdf_safe_text(f"Estudo Cromático & Feng Shui | {mode} - {room_type} ({kelvin}K)"))
+        canvas.drawRightString(page_w - mx, mb - 9.5 * mm, f"Página {doc_obj.page}")
         canvas.restoreState()
 
-    doc = SimpleDocTemplate(
-        buf,
-        pagesize=A4,
-        leftMargin=margin_x,
-        rightMargin=margin_x,
-        topMargin=margin_top,
-        bottomMargin=margin_bottom,
-        title=pdf_safe_text(f"Memorial Cromático - {title}"),
-    )
-
+    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=mx, rightMargin=mx, topMargin=mt, bottomMargin=mb, title=pdf_safe_text(title))
     story = []
 
-    # 1. CABEÇALHO EDITORIAL COLORIDO
-    kicker_txt = (
-        "APRESENTAÇÃO DE DESIGN DE INTERIORES"
-        if mode == "Interior"
-        else "APRESENTAÇÃO DE EXTERIORES &amp; PAISAGISMO"
+    kicker = "APRESENTAÇÃO DE DESIGN DE INTERIORES" if mode == "Interior" else "APRESENTAÇÃO DE EXTERIORES &amp; PAISAGISMO"
+    hdr = Table(
+        [[Paragraph(kicker, st_kicker)], [Paragraph(pdf_safe_text(title), st_title)], [Paragraph(pdf_safe_text(f"{subtitle} | {mode} - {room_type} | Luz: {kelvin}K"), st_sub)]],
+        colWidths=[cw],
     )
-    hdr_table = Table(
-        [
-            [Paragraph(kicker_txt, st_kicker)],
-            [Paragraph(pdf_safe_text(title), st_title)],
-            [
-                Paragraph(
-                    pdf_safe_text(
-                        f"{subtitle}  |  Ambiente: {mode} - {room_type}  |  Luz simulada: {kelvin}K"
-                    ),
-                    st_sub,
-                )
-            ],
-        ],
-        colWidths=[content_w],
-    )
-    hdr_table.setStyle(
-        TableStyle(
-            [
-                ("BACKGROUND", (0, 0), (-1, -1), col_accent),
-                ("LEFTPADDING", (0, 0), (-1, -1), 12),
-                ("RIGHTPADDING", (0, 0), (-1, -1), 12),
-                ("TOPPADDING", (0, 0), (0, 0), 10),
-                ("BOTTOMPADDING", (0, 0), (0, 0), 2),
-                ("TOPPADDING", (0, 1), (0, 1), 1),
-                ("BOTTOMPADDING", (0, 1), (0, 1), 3),
-                ("TOPPADDING", (0, 2), (0, 2), 0),
-                ("BOTTOMPADDING", (0, 2), (0, 2), 10),
-            ]
-        )
-    )
-    story.append(hdr_table)
-    story.append(PaletteAccentStripe(sim_hexes, content_w, height=3.2 * mm))
-    story.append(Spacer(1, 5 * mm))
+    hdr.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), col_accent), ("LEFTPADDING", (0, 0), (-1, -1), 12), ("RIGHTPADDING", (0, 0), (-1, -1), 12), ("TOPPADDING", (0, 0), (0, 0), 10), ("BOTTOMPADDING", (0, 2), (0, 2), 10)]))
+    story += [hdr, PaletteAccentStripe(sim_hexes, cw), Spacer(1, 5 * mm)]
 
-    # 2. CARTÕES DA PALETA (SWATCHES + DADOS TÉCNICOS)
     story.append(Paragraph("1. Paleta Cromática &amp; Especificações Matemáticas", st_h2))
-    n_cols = len(palette_items)
-    swatch_col_w = content_w / max(n_cols, 1)
-
-    top_row = []
-    meta_row = []
-    swatch_styles = [
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("LEFTPADDING", (0, 0), (-1, -1), 5),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-        ("TOPPADDING", (0, 0), (-1, 0), 7),
-        ("BOTTOMPADDING", (0, 0), (-1, 0), 7),
-        ("TOPPADDING", (0, 1), (-1, 1), 6),
-        ("BOTTOMPADDING", (0, 1), (-1, 1), 6),
-        ("GRID", (0, 0), (-1, -1), 0.7, colors.white),
-        ("BOX", (0, 0), (-1, -1), 0.6, col_line),
-        ("BACKGROUND", (0, 1), (-1, 1), col_card),
-    ]
-
+    top_row, meta_row = [], []
+    sw_style = [("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 5), ("RIGHTPADDING", (0, 0), (-1, -1), 5), ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6), ("GRID", (0, 0), (-1, -1), 0.7, colors.white), ("BOX", (0, 0), (-1, -1), 0.6, col_line), ("BACKGROUND", (0, 1), (-1, 1), col_card)]
     for i, item in enumerate(palette_items):
-        hx = item["hex"]
-        sim_hx = sim_hexes[i]
+        hx, sim_hx = item["hex"], sim_hexes[i]
         rgb = hex_to_rgb(hx)
         cmyk = rgb_to_cmyk(rgb)
         L, C, H = rgb_to_oklch(rgb)
-        lrv = lrv_percent(rgb)
         el = classify_color_wuxing(hx)
-        txt_col = colors.HexColor(ideal_text_color(sim_hx))
-        name = pdf_safe_text(item.get("nome") or item.get("role", f"Cor {i + 1}"))
+        st_sw = ParagraphStyle(f"sw{i}", fontName="Helvetica", fontSize=7.4, leading=10.2, textColor=colors.HexColor(ideal_text_color(sim_hx)))
+        name = pdf_safe_text(item.get("nome") or item.get("role", f"Cor {i+1}"))
+        top_row.append(Paragraph(f"<b>{i+1}. {name}</b><br/><br/><font size='9.5'><b>{hx}</b></font><br/>{pdf_safe_text(el)} | LRV {lrv_percent(rgb):.0f}%", st_sw))
+        meta_row.append(Paragraph(f"<b>Área Goethe:</b> {goethe[i]}%<br/><b>RGB:</b> {rgb[0]}, {rgb[1]}, {rgb[2]}<br/><b>CMYK:</b> {cmyk[0]}/{cmyk[1]}/{cmyk[2]}/{cmyk[3]}<br/><b>OKLCH:</b> {L:.2f} / {C:.3f} / {H:.0f}°", st_small))
+        sw_style.append(("BACKGROUND", (i, 0), (i, 0), colors.HexColor(sim_hx)))
+    sw_tbl = Table([top_row, meta_row], colWidths=[cw / max(len(palette_items), 1)] * len(palette_items))
+    sw_tbl.setStyle(TableStyle(sw_style))
+    story += [sw_tbl, Spacer(1, 3 * mm), Paragraph("<b>Proporção visual sugerida (Lei de Áreas de Goethe / referência 60-30-10):</b>", st_small), Spacer(1, 1.5 * mm), ProportionBarFlowable(sim_hexes, goethe, cw), Spacer(1, 4.5 * mm)]
 
-        st_sw = ParagraphStyle(
-            f"sw_{i}",
-            fontName="Helvetica",
-            fontSize=7.4,
-            leading=10.2,
-            textColor=txt_col,
-            alignment=TA_LEFT,
-        )
-        top_row.append(
-            Paragraph(
-                f"<b>{i + 1}. {name}</b><br/><br/>"
-                f"<font size='9.5'><b>{hx}</b></font><br/>"
-                f"{pdf_safe_text(el)} | LRV {lrv:.0f}%",
-                st_sw,
-            )
-        )
-        meta_row.append(
-            Paragraph(
-                f"<b>Área Goethe:</b> {goethe[i]}%<br/>"
-                f"<b>RGB:</b> {rgb[0]}, {rgb[1]}, {rgb[2]}<br/>"
-                f"<b>CMYK:</b> {cmyk[0]}/{cmyk[1]}/{cmyk[2]}/{cmyk[3]}<br/>"
-                f"<b>OKLCH:</b> {L:.2f} / {C:.3f} / {H:.0f}°",
-                st_small,
-            )
-        )
-        swatch_styles.append(("BACKGROUND", (i, 0), (i, 0), colors.HexColor(sim_hx)))
-
-    swatch_tbl = Table([top_row, meta_row], colWidths=[swatch_col_w] * n_cols)
-    swatch_tbl.setStyle(TableStyle(swatch_styles))
-    story.append(swatch_tbl)
-    story.append(Spacer(1, 3 * mm))
-
-    story.append(
-        Paragraph(
-            "<b>Proporção visual sugerida (Lei de Áreas de Goethe / referência 60-30-10):</b>",
-            st_small,
-        )
-    )
-    story.append(Spacer(1, 1.5 * mm))
-    story.append(ProportionBarFlowable(sim_hexes, goethe, content_w, height=8.5 * mm))
-    story.append(Spacer(1, 4.5 * mm))
-
-    # 3. VALIDAÇÃO DOS 3 INDICADORES (LRV, MÁX. WCAG, WU XING)
     story.append(Paragraph("2. Validação Técnica do Ambiente (LRV, Contraste WCAG &amp; Wu Xing)", st_h2))
-    status_bg = {
-        "Ideal": colors.HexColor("#E8F5EC"),
-        "Adequado": colors.HexColor("#E6F2FA"),
-        "Atenção": colors.HexColor("#FDF3E3"),
-    }
-    status_fg = {
-        "Ideal": "#166534",
-        "Adequado": "#075985",
-        "Atenção": "#9A3412",
-    }
+    st_bg = {"Ideal": colors.HexColor("#E8F5EC"), "Adequado": colors.HexColor("#E6F2FA"), "Atenção": colors.HexColor("#FDF3E3")}
+    st_fg = {"Ideal": "#166534", "Adequado": "#075985", "Atenção": "#9A3412"}
+    v_cells = []
+    v_style = [("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 7), ("RIGHTPADDING", (0, 0), (-1, -1), 7), ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 7), ("GRID", (0, 0), (-1, -1), 0.7, colors.white), ("BOX", (0, 0), (-1, -1), 0.6, col_line)]
+    for idx, k in enumerate(("lrv", "wcag", "wuxing")):
+        it = val[k]
+        ex = f"<br/><i>{pdf_safe_text(it['extra'])}</i>" if it["extra"] else ""
+        v_cells.append(Paragraph(f"<b>{pdf_safe_text(it['label'])}</b> - <font color='{st_fg[it['status']]}'><b>{pdf_safe_text(it['status']).upper()}</b></font><br/><font size='11.5'><b>{pdf_safe_text(it['value_str'])}</b></font><br/><b>{pdf_safe_text(it['band'])}</b><br/>{pdf_safe_text(it['desc'])}{ex}", st_small))
+        v_style.append(("BACKGROUND", (idx, 0), (idx, 0), st_bg[it["status"]]))
+    v_tbl = Table([v_cells], colWidths=[cw / 3.0] * 3)
+    v_tbl.setStyle(TableStyle(v_style))
+    story += [v_tbl, Spacer(1, 3.5 * mm)]
 
-    val_cells = []
-    val_style = [
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("LEFTPADDING", (0, 0), (-1, -1), 7),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 7),
-        ("TOPPADDING", (0, 0), (-1, -1), 7),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
-        ("GRID", (0, 0), (-1, -1), 0.7, colors.white),
-        ("BOX", (0, 0), (-1, -1), 0.6, col_line),
-    ]
-    for idx, key in enumerate(("lrv", "wcag", "wuxing")):
-        it = val[key]
-        st_fg = status_fg[it["status"]]
-        extra_p = f"<br/><i>{pdf_safe_text(it['extra'])}</i>" if it["extra"] else ""
-        cell_txt = (
-            f"<b>{pdf_safe_text(it['label'])}</b> - "
-            f"<font color='{st_fg}'><b>{pdf_safe_text(it['status']).upper()}</b></font><br/>"
-            f"<font size='11.5'><b>{pdf_safe_text(it['value_str'])}</b></font><br/>"
-            f"<b>{pdf_safe_text(it['band'])}</b><br/>"
-            f"{pdf_safe_text(it['desc'])}{extra_p}"
-        )
-        val_cells.append(Paragraph(cell_txt, st_small))
-        val_style.append(("BACKGROUND", (idx, 0), (idx, 0), status_bg[it["status"]]))
-
-    val_tbl = Table([val_cells], colWidths=[content_w / 3.0] * 3)
-    val_tbl.setStyle(TableStyle(val_style))
-    story.append(val_tbl)
-    story.append(Spacer(1, 3.5 * mm))
-
-    # Notas extras (ex.: aplicações de Sanzo Wada)
     if extra_notes:
-        note_rows = []
-        for k, v in extra_notes.items():
-            note_rows.append([Paragraph(f"<b>{pdf_safe_text(k)}:</b> {pdf_safe_text(v)}", st_body)])
-        note_tbl = Table(note_rows, colWidths=[content_w])
-        note_tbl.setStyle(
-            TableStyle(
-                [
-                    ("BACKGROUND", (0, 0), (-1, -1), col_card),
-                    ("BOX", (0, 0), (-1, -1), 0.6, col_line),
-                    ("LEFTPADDING", (0, 0), (-1, -1), 9),
-                    ("RIGHTPADDING", (0, 0), (-1, -1), 9),
-                    ("TOPPADDING", (0, 0), (-1, -1), 6),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-                ]
-            )
-        )
-        story.append(KeepTogether([Paragraph("Diretrizes de Aplicação da Paleta", st_h2), note_tbl]))
-        story.append(Spacer(1, 3 * mm))
+        nt = Table([[Paragraph(f"<b>{pdf_safe_text(k)}:</b> {pdf_safe_text(v)}", st_body)] for k, v in extra_notes.items()], colWidths=[cw])
+        nt.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), col_card), ("BOX", (0, 0), (-1, -1), 0.6, col_line), ("LEFTPADDING", (0, 0), (-1, -1), 9), ("RIGHTPADDING", (0, 0), (-1, -1), 9), ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6)]))
+        story += [KeepTogether([Paragraph("Diretrizes de Aplicação da Paleta", st_h2), nt]), Spacer(1, 3 * mm)]
 
-    # 4. DIAGNÓSTICO FENG SHUI + MATERIAIS FALTANTES (MEDIADORES)
     story.append(Paragraph("3. Diagnóstico Feng Shui (Wu Xing) &amp; Ajustes de Equilíbrio", st_h2))
-    diag_txt = (
-        f"<b>Polaridade Yin/Yang:</b> {pdf_safe_text(wx['yin_yang'])}<br/>"
-        f"<b>Elementos ativos:</b> {pdf_safe_text(', '.join(wx['present']))} | "
-        f"<b>Geração (Sheng):</b> {pdf_safe_text(', '.join(wx['sheng_pairs']) or 'Nenhuma')} | "
-        f"<b>Controle (Ke):</b> {pdf_safe_text(', '.join(wx['ke_pairs']) or 'Nenhuma')}"
-    )
-    story.append(Paragraph(diag_txt, st_body))
+    story.append(Paragraph(f"<b>Polaridade Yin/Yang:</b> {pdf_safe_text(wx['yin_yang'])}<br/><b>Elementos ativos:</b> {pdf_safe_text(', '.join(wx['present']))} | <b>Geração (Sheng):</b> {pdf_safe_text(', '.join(wx['sheng_pairs']) or 'Nenhuma')} | <b>Controle (Ke):</b> {pdf_safe_text(', '.join(wx['ke_pairs']) or 'Nenhuma')}", st_body))
     story.append(Spacer(1, 2.5 * mm))
 
     key_mat = "materiais_interior" if mode == "Interior" else "materiais_exterior"
     titulo_modo = "Interiores" if mode == "Interior" else "Exteriores e Jardins"
-
     if wx["mediators"]:
         for med in wx["mediators"]:
             el = med["element"]
             info = WU_XING_DATA[el]
-            mats_html = "".join(f"- {pdf_safe_text(m)}<br/>" for m in info[key_mat])
-            med_para = Paragraph(
-                f"<font color='#9A3412'><b>ATENÇÃO - {pdf_safe_text(med['headline'])}</b></font><br/>"
-                f"{pdf_safe_text(med['why'])}<br/><br/>"
-                f"<b>Exemplos de materiais naturais de {pdf_safe_text(el)} ({info['pinyin']}) para {titulo_modo}:</b><br/>"
-                f"{mats_html}"
-                f"<i>Cores-chave: {pdf_safe_text(info['cores_chave'])} | "
-                f"Formas: {pdf_safe_text(info['formas'])} | Baguá: {pdf_safe_text(info['direcao'])}</i>",
-                st_small,
-            )
-            med_tbl = Table([[med_para]], colWidths=[content_w])
-            med_tbl.setStyle(
-                TableStyle(
-                    [
-                        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#FDF6EC")),
-                        ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor("#E7C08C")),
-                        ("LINEBEFORE", (0, 0), (0, -1), 3.2, colors.HexColor("#D97706")),
-                        ("LEFTPADDING", (0, 0), (-1, -1), 9),
-                        ("RIGHTPADDING", (0, 0), (-1, -1), 9),
-                        ("TOPPADDING", (0, 0), (-1, -1), 7),
-                        ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
-                    ]
-                )
-            )
-            story.append(KeepTogether([med_tbl, Spacer(1, 2.5 * mm)]))
+            mats = "".join(f"- {pdf_safe_text(m)}<br/>" for m in info[key_mat])
+            mp = Paragraph(f"<font color='#9A3412'><b>ATENÇÃO - {pdf_safe_text(med['headline'])}</b></font><br/>{pdf_safe_text(med['why'])}<br/><br/><b>Exemplos de materiais naturais de {pdf_safe_text(el)} ({info['pinyin']}) para {titulo_modo}:</b><br/>{mats}<i>Cores-chave: {pdf_safe_text(info['cores_chave'])} | Formas: {pdf_safe_text(info['formas'])} | Baguá: {pdf_safe_text(info['direcao'])}</i>", st_small)
+            mtbl = Table([[mp]], colWidths=[cw])
+            mtbl.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#FDF6EC")), ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor("#E7C08C")), ("LINEBEFORE", (0, 0), (0, -1), 3.2, colors.HexColor("#D97706")), ("LEFTPADDING", (0, 0), (-1, -1), 9), ("RIGHTPADDING", (0, 0), (-1, -1), 9), ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 7)]))
+            story.append(KeepTogether([mtbl, Spacer(1, 2.5 * mm)]))
     else:
-        ok_tbl = Table(
-            [
-                [
-                    Paragraph(
-                        "<font color='#166534'><b>Fluxo harmônico:</b></font> Não há tensão direta sem mediação no ciclo Wu Xing para esta paleta.",
-                        st_small,
-                    )
-                ]
-            ],
-            colWidths=[content_w],
-        )
-        ok_tbl.setStyle(
-            TableStyle(
-                [
-                    ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#EEF8F1")),
-                    ("LINEBEFORE", (0, 0), (0, -1), 3.0, colors.HexColor("#15803D")),
-                    ("LEFTPADDING", (0, 0), (-1, -1), 8),
-                    ("RIGHTPADDING", (0, 0), (-1, -1), 8),
-                    ("TOPPADDING", (0, 0), (-1, -1), 6),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-                ]
-            )
-        )
-        story.append(ok_tbl)
-        story.append(Spacer(1, 2.5 * mm))
+        ok = Table([[Paragraph("<font color='#166534'><b>Fluxo harmônico:</b></font> Não há tensão direta sem mediação no ciclo Wu Xing para esta paleta.", st_small)]], colWidths=[cw])
+        ok.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#EEF8F1")), ("LINEBEFORE", (0, 0), (0, -1), 3.0, colors.HexColor("#15803D")), ("LEFTPADDING", (0, 0), (-1, -1), 8), ("RIGHTPADDING", (0, 0), (-1, -1), 8), ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6)]))
+        story += [ok, Spacer(1, 2.5 * mm)]
 
-    # 5. ESPECIFICAÇÃO DE MATERIAIS NATURAIS DOS ELEMENTOS ATIVOS
     story.append(Paragraph(f"4. Especificação de Materiais Naturais - {titulo_modo}", st_h2))
     for el in wx["present"]:
         info = WU_XING_DATA[el]
-        el_color = colors.HexColor(info["swatch"])
-        el_txt_col = colors.HexColor(ideal_text_color(info["swatch"]))
-        st_el_hdr = ParagraphStyle(
-            f"el_hdr_{el}",
-            fontName="Helvetica-Bold",
-            fontSize=8.6,
-            leading=11,
-            textColor=el_txt_col,
-            alignment=TA_LEFT,
-        )
-        mats_paragraphs = [Paragraph(f"- {pdf_safe_text(m)}", st_bullet) for m in info[key_mat]]
-        mats_paragraphs.append(
-            Paragraph(
-                f"<i>Formas: {pdf_safe_text(info['formas'])} | Baguá: {pdf_safe_text(info['direcao'])} | "
-                f"Polaridade: {pdf_safe_text(info['yin_yang'])}</i>",
-                st_small,
-            )
-        )
-        el_tbl = Table(
-            [
-                [Paragraph(pdf_safe_text(f"{el} ({info['pinyin']}) - {info['energia']}"), st_el_hdr)],
-                [mats_paragraphs],
-            ],
-            colWidths=[content_w],
-        )
-        el_tbl.setStyle(
-            TableStyle(
-                [
-                    ("BACKGROUND", (0, 0), (0, 0), el_color),
-                    ("BACKGROUND", (0, 1), (0, 1), col_paper),
-                    ("BOX", (0, 0), (-1, -1), 0.6, col_line),
-                    ("LEFTPADDING", (0, 0), (-1, -1), 8),
-                    ("RIGHTPADDING", (0, 0), (-1, -1), 8),
-                    ("TOPPADDING", (0, 0), (-1, -1), 5.5),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 5.5),
-                ]
-            )
-        )
-        story.append(KeepTogether([el_tbl, Spacer(1, 2.8 * mm)]))
+        st_eh = ParagraphStyle(f"eh_{el}", fontName="Helvetica-Bold", fontSize=8.6, leading=11, textColor=colors.HexColor(ideal_text_color(info["swatch"])))
+        mp_list = [Paragraph(f"- {pdf_safe_text(m)}", st_bullet) for m in info[key_mat]]
+        mp_list.append(Paragraph(f"<i>Formas: {pdf_safe_text(info['formas'])} | Baguá: {pdf_safe_text(info['direcao'])} | Polaridade: {pdf_safe_text(info['yin_yang'])}</i>", st_small))
+        etbl = Table([[Paragraph(pdf_safe_text(f"{el} ({info['pinyin']}) - {info['energia']}"), st_eh)], [mp_list]], colWidths=[cw])
+        etbl.setStyle(TableStyle([("BACKGROUND", (0, 0), (0, 0), colors.HexColor(info["swatch"])), ("BACKGROUND", (0, 1), (0, 1), col_paper), ("BOX", (0, 0), (-1, -1), 0.6, col_line), ("LEFTPADDING", (0, 0), (-1, -1), 8), ("RIGHTPADDING", (0, 0), (-1, -1), 8), ("TOPPADDING", (0, 0), (-1, -1), 5.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5.5)]))
+        story.append(KeepTogether([etbl, Spacer(1, 2.8 * mm)]))
 
-    # 6. MATRIZ PERCEPTUAL CIEDE2000
     if len(hexes) >= 2:
         labs = [rgb_to_lab(hex_to_rgb(h)) for h in hexes]
-        first_col_w = 36 * mm
-        other_col_w = (content_w - first_col_w) / len(hexes)
-        col_widths = [first_col_w] + [other_col_w] * len(hexes)
-
-        header_row = [Paragraph("Cor", st_tbl_hdr)] + [
-            Paragraph(f"C{j + 1}", st_tbl_hdr) for j in range(len(hexes))
-        ]
-        mat_rows = [header_row]
+        m_rows = [[Paragraph("Cor", st_th)] + [Paragraph(f"C{j+1}", st_th) for j in range(len(hexes))]]
         for i in range(len(hexes)):
-            row = [Paragraph(f"<b>C{i + 1}</b> ({hexes[i]})", st_tbl_cell_left)]
-            for j in range(len(hexes)):
-                d_val = 0.0 if i == j else ciede2000(labs[i], labs[j])
-                row.append(Paragraph(f"{d_val:.1f}", st_tbl_cell))
-            mat_rows.append(row)
+            m_rows.append([Paragraph(f"<b>C{i+1}</b> ({hexes[i]})", st_tl)] + [Paragraph(f"{0.0 if i == j else ciede2000(labs[i], labs[j]):.1f}", st_tc) for j in range(len(hexes))])
+        mtbl = Table(m_rows, colWidths=[36 * mm] + [(cw - 36 * mm) / len(hexes)] * len(hexes))
+        mtbl.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), col_accent), ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, col_card]), ("GRID", (0, 0), (-1, -1), 0.45, col_line), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]))
+        story.append(KeepTogether([Paragraph("5. Matriz de Distância Perceptual CIEDE2000 (Delta E00)", st_h2), Paragraph("Referência: abaixo de 2 (quase idênticas) | 2 a 10 (nuance sutil) | 10 a 35 (contraste harmônico) | acima de 40 (destaque forte).", st_small), Spacer(1, 2 * mm), mtbl]))
 
-        mat_tbl = Table(mat_rows, colWidths=col_widths)
-        mat_tbl.setStyle(
-            TableStyle(
-                [
-                    ("BACKGROUND", (0, 0), (-1, 0), col_accent),
-                    ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, col_card]),
-                    ("GRID", (0, 0), (-1, -1), 0.45, col_line),
-                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                    ("LEFTPADDING", (0, 0), (-1, -1), 5),
-                    ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-                    ("TOPPADDING", (0, 0), (-1, -1), 4),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-                ]
-            )
-        )
-        story.append(
-            KeepTogether(
-                [
-                    Paragraph("5. Matriz de Distância Perceptual CIEDE2000 (Delta E00)", st_h2),
-                    Paragraph(
-                        "Referência: abaixo de 2 (quase idênticas) | 2 a 10 (nuance sutil) | "
-                        "10 a 35 (contraste harmônico) | acima de 40 (destaque forte).",
-                        st_small,
-                    ),
-                    Spacer(1, 2 * mm),
-                    mat_tbl,
-                ]
-            )
-        )
-
-    doc.build(story, onFirstPage=draw_page_chrome, onLaterPages=draw_page_chrome)
+    doc.build(story, onFirstPage=draw_chrome, onLaterPages=draw_chrome)
     return buf.getvalue()
 
 
 def render_export_buttons(
-    key_prefix: str,
-    title: str,
-    subtitle: str,
-    palette_items: List[Dict],
-    mode: str,
-    room_type: str,
-    kelvin: int,
-    file_slug: str,
-    include_json: bool = False,
-    extra_notes: Optional[Dict[str, str]] = None,
+    key_prefix: str, title: str, subtitle: str, palette_items: List[Dict], mode: str, room_type: str, kelvin: int, file_slug: str, include_json: bool = False, extra_notes: Optional[Dict[str, str]] = None
 ):
-    """Renderiza botões de exportação (.pdf, .md e opcionalmente .json)."""
-    pdf_bytes = build_export_pdf(
-        title=title,
-        subtitle=subtitle,
-        palette_items=palette_items,
-        mode=mode,
-        room_type=room_type,
-        kelvin=kelvin,
-        extra_notes=extra_notes,
-    )
-    md_report = build_export_markdown(
-        title=title,
-        palette_items=palette_items,
-        mode=mode,
-        room_type=room_type,
-        kelvin=kelvin,
-        extra_notes=extra_notes,
-    )
-
+    pdf_bytes = build_export_pdf(title, subtitle, palette_items, mode, room_type, kelvin, extra_notes)
+    md_report = build_export_markdown(title, palette_items, mode, room_type, kelvin, extra_notes)
     cols = st.columns(3 if include_json else 2)
     with cols[0]:
         if pdf_bytes is not None:
-            st.download_button(
-                "📑 Baixar Apresentação (.pdf)",
-                data=pdf_bytes,
-                file_name=f"{file_slug}.pdf",
-                mime="application/pdf",
-                use_container_width=True,
-                key=f"{key_prefix}_pdf",
-            )
+            st.download_button("📑 Baixar Apresentação (.pdf)", data=pdf_bytes, file_name=f"{file_slug}.pdf", mime="application/pdf", use_container_width=True, key=f"{key_prefix}_pdf")
         else:
             st.warning("Adicione `reportlab>=4.0.0` ao `requirements.txt` para ativar o PDF.")
     with cols[1]:
-        st.download_button(
-            "📄 Baixar Memorial (.md)",
-            data=md_report,
-            file_name=f"{file_slug}.md",
-            mime="text/markdown",
-            use_container_width=True,
-            key=f"{key_prefix}_md",
-        )
+        st.download_button("📄 Baixar Memorial (.md)", data=md_report, file_name=f"{file_slug}.md", mime="text/markdown", use_container_width=True, key=f"{key_prefix}_md")
     if include_json:
         with cols[2]:
-            st.download_button(
-                "📦 Exportar JSON (.json)",
-                data=json.dumps(palette_items, indent=2, ensure_ascii=False),
-                file_name=f"{file_slug}.json",
-                mime="application/json",
-                use_container_width=True,
-                key=f"{key_prefix}_json",
-            )
+            st.download_button("📦 Exportar JSON (.json)", data=json.dumps(palette_items, indent=2, ensure_ascii=False), file_name=f"{file_slug}.json", mime="application/json", use_container_width=True, key=f"{key_prefix}_json")
 
 
 # =============================================================================
-# 6. CABEÇALHO & CONTEXTO DO PROJETO (OTIMIZADO PARA TOQUE NO CELULAR)
+# 6. CABEÇALHO, CONTEXTO DO PROJETO & ABAS PRINCIPAIS
 # =============================================================================
-
 top_l, top_r = st.columns([4, 1])
 with top_l:
     st.title("🎨 Harmonia Cromática & Feng Shui")
@@ -2601,198 +2139,96 @@ with top_r:
         st.session_state["autenticado"] = False
         st.rerun()
 
-kelvin_options = {
-    "2700K — Quente": 2700,
-    "3000K — LED Residencial": 3000,
-    "4000K — LED Neutro": 4000,
-    "5500K — Luz Solar": 5500,
-    "6500K — Luz Fria": 6500,
-}
+kelvin_options = {"2700K — Quente": 2700, "3000K — LED Residencial": 3000, "4000K — LED Neutro": 4000, "5500K — Luz Solar": 5500, "6500K — Luz Fria": 6500}
 
 with st.expander("⚙️ Contexto do Projeto (Interior / Exterior & Iluminação)", expanded=False):
     ctx1, ctx2, ctx3 = st.columns(3)
     with ctx1:
-        project_mode = st.radio(
-            "Tipo de Espaço",
-            ["Interior", "Exterior / Jardim"],
-            horizontal=True,
-        )
+        project_mode = st.radio("Tipo de Espaço", ["Interior", "Exterior / Jardim"], horizontal=True)
     with ctx2:
         if project_mode == "Interior":
-            room_type = st.selectbox(
-                "Ambiente",
-                [
-                    "Sala de Estar / Living",
-                    "Dormitório / Suíte",
-                    "Cozinha / Área Gourmet",
-                    "Banheiro / Spa",
-                    "Escritório / Estúdio",
-                ],
-            )
-            default_k_idx = 1  # 3000K
+            room_type = st.selectbox("Ambiente", ["Sala de Estar / Living", "Dormitório / Suíte", "Cozinha / Área Gourmet", "Banheiro / Spa", "Escritório / Estúdio"])
+            default_k_idx = 1
         else:
-            room_type = st.selectbox(
-                "Espaço Externo",
-                [
-                    "Fachada Residencial",
-                    "Jardim Tropical / Contemporâneo",
-                    "Jardim Zen / Mineral",
-                    "Área de Piscina / Lazer",
-                    "Varanda / Pátio Integrado",
-                ],
-            )
-            default_k_idx = 3  # 5500K
+            room_type = st.selectbox("Espaço Externo", ["Fachada Residencial", "Jardim Tropical / Contemporâneo", "Jardim Zen / Mineral", "Área de Piscina / Lazer", "Varanda / Pátio Integrado"])
+            default_k_idx = 3
     with ctx3:
-        selected_k_label = st.selectbox(
-            "Simulação de Iluminação",
-            list(kelvin_options.keys()),
-            index=default_k_idx,
-        )
-        kelvin_val = kelvin_options[selected_k_label]
-
-    st.caption(
-        "**LRV de referência:** Interiores (tetos acima de 80%, paredes 50–75%) • "
-        "Fachadas ensolaradas (cor dominante acima de 45% reduz carga térmica)."
-    )
+        kelvin_val = kelvin_options[st.selectbox("Simulação de Iluminação", list(kelvin_options.keys()), index=default_k_idx)]
+    st.caption("**LRV de referência:** Interiores (tetos acima de 80%, paredes 50–75%) • Fachadas ensolaradas (cor dominante acima de 45% reduz carga térmica).")
 
 st.caption(f"Ativo: **{project_mode} • {room_type}** | Luz: **{kelvin_val}K**")
 
-# =============================================================================
-# 7. ABAS PRINCIPAIS (RÓTULOS COMPACTOS PARA MOBILE)
-# =============================================================================
+tab_math, tab_feng, tab_wada, tab_theory = st.tabs(["📐 OKLCH", "☯️ Feng Shui", "🇯🇵 Sanzo Wada", "📚 Teoria"])
 
-tab_math, tab_feng, tab_wada, tab_theory = st.tabs(
-    [
-        "📐 OKLCH",
-        "☯️ Feng Shui",
-        "🇯🇵 Sanzo Wada",
-        "📚 Teoria",
-    ]
-)
-
-# =============================================================================
-# ABA 1: LABORATÓRIO MATEMÁTICO DE CORES
-# =============================================================================
+# --- ABA 1: OKLCH ---
 with tab_math:
     st.subheader("Gerador Perceptual OKLCH")
-    c_ctrl1, c_ctrl2 = st.columns([1, 2.2])
-    with c_ctrl1:
+    c1, c2 = st.columns([1, 2.2])
+    with c1:
         base_hex = st.color_picker("Cor Base", "#6B826E")
-    with c_ctrl2:
+    with c2:
         harmony_type = st.selectbox("Regra Geométrica", list(HARMONY_DEFINITIONS.keys()))
-
-    c_ctrl3, c_ctrl4 = st.columns(2)
-    with c_ctrl3:
+    c3, c4 = st.columns(2)
+    with c3:
         chroma_scale = st.slider("Saturação / Croma", 0.30, 1.50, 0.95, 0.05)
-    with c_ctrl4:
+    with c4:
         light_spread = st.slider("Contraste de Luminosidade", 0.00, 0.25, 0.12, 0.01)
-
-    add_neutral = st.checkbox(
-        "Incluir Neutro Arquitetônico tingido pelo matiz base",
-        value=True,
-    )
-
+    add_neutral = st.checkbox("Incluir Neutro Arquitetônico tingido pelo matiz base", value=True)
     st.info(f"**{harmony_type}:** {HARMONY_DEFINITIONS[harmony_type]['desc']}")
 
-    math_palette = generate_harmony_oklch(
-        base_hex=base_hex,
-        harmony_name=harmony_type,
-        chroma_scale=chroma_scale,
-        lightness_spread=light_spread,
-        add_architectural_neutral=add_neutral,
-    )
+    math_palette = generate_harmony_oklch(base_hex, harmony_type, chroma_scale, light_spread, add_neutral)
     math_hexes = [p["hex"] for p in math_palette]
     wx_math = analyze_wuxing_balance(math_hexes)
-
     render_palette_cards(math_palette, kelvin_val)
 
-    col_vis1, col_vis2 = st.columns([1, 1.5])
-    with col_vis1:
+    v1, v2 = st.columns([1, 1.5])
+    with v1:
         st.markdown("##### Círculo OKLCH")
         st.markdown(render_oklch_wheel_svg(math_hexes), unsafe_allow_html=True)
-    with col_vis2:
+    with v2:
         st.markdown("##### Preview (60-30-10 & Kelvin)")
-        st.markdown(render_scene_preview_svg(math_hexes, project_mode, kelvin_val), unsafe_allow_html=True)
+        st.markdown(render_scene_preview_svg(math_hexes, project_mode, room_type, kelvin_val), unsafe_allow_html=True)
 
     render_validation_panel(math_hexes, wx_math, project_mode, room_type)
 
     with st.expander("📊 Matriz de Diferença Perceptual CIEDE2000 (ΔE₀₀)", expanded=False):
-        st.caption(
-            "ΔE abaixo de 2 (quase idênticas) | 2–10 (variação sutil) | "
-            "10–35 (contraste harmônico) | acima de 40 (destaque forte)."
-        )
+        st.caption("ΔE abaixo de 2 (quase idênticas) | 2–10 (variação sutil) | 10–35 (contraste harmônico) | acima de 40 (destaque forte).")
         labs = [rgb_to_lab(hex_to_rgb(h)) for h in math_hexes]
-        matrix_rows = []
-        for i in range(len(math_hexes)):
-            row = {"Cor": f"C{i + 1} ({math_hexes[i]})"}
-            for j in range(len(math_hexes)):
-                val_de = 0.0 if i == j else ciede2000(labs[i], labs[j])
-                row[f"C{j + 1}"] = round(val_de, 1)
-            matrix_rows.append(row)
+        matrix_rows = [{"Cor": f"C{i+1} ({math_hexes[i]})", **{f"C{j+1}": round(0.0 if i == j else ciede2000(labs[i], labs[j]), 1) for j in range(len(math_hexes))}} for i in range(len(math_hexes))]
         st.dataframe(matrix_rows, use_container_width=True, hide_index=True)
 
     st.divider()
-    st.markdown(
-        f"**Leitura Feng Shui:** {wx_math['yin_yang']} • "
-        f"Elementos ativos: **{', '.join(wx_math['present'])}**"
-    )
+    st.markdown(f"**Leitura Feng Shui:** {wx_math['yin_yang']} • Elementos ativos: **{', '.join(wx_math['present'])}**")
     render_missing_elements_guidance(wx_math, project_mode)
     render_material_recommendations(wx_math["present"], project_mode)
-
     st.divider()
-    render_export_buttons(
-        key_prefix="oklch",
-        title=f"Estudo Cromático — {harmony_type}",
-        subtitle=f"Cor base {base_hex.upper()} | Espaço perceptual OKLCH",
-        palette_items=math_palette,
-        mode=project_mode,
-        room_type=room_type,
-        kelvin=kelvin_val,
-        file_slug="memorial_harmonia_oklch",
-        include_json=True,
-    )
+    render_export_buttons("oklch", f"Estudo Cromático — {harmony_type}", f"Cor base {base_hex.upper()} | Espaço perceptual OKLCH", math_palette, project_mode, room_type, kelvin_val, "memorial_harmonia_oklch", include_json=True)
 
-# =============================================================================
-# ABA 2: FENG SHUI (WU XING) & MATERIAIS NATURAIS
-# =============================================================================
+# --- ABA 2: FENG SHUI ---
 with tab_feng:
     st.subheader("Harmonização pelos 5 Elementos (Wu Xing)")
     fc1, fc2 = st.columns([1.2, 1.8])
     with fc1:
-        primary_el = st.selectbox(
-            "Elemento Principal",
-            WU_XING_ORDER,
-            format_func=lambda e: f"{WU_XING_DATA[e]['emoji']} {e} — {WU_XING_DATA[e]['hanzi']}",
-        )
+        primary_el = st.selectbox("Elemento Principal", WU_XING_ORDER, format_func=lambda e: f"{WU_XING_DATA[e]['emoji']} {e} — {WU_XING_DATA[e]['hanzi']}")
     with fc2:
         wx_strategy = st.selectbox(
             "Estratégia do Ciclo",
-            [
-                "Ciclo de Geração (Sheng — Nutritivo e Acolhedor)",
-                "Ciclo de Redução (Xie — Relaxante / Spa / Dormitório)",
-                "Ciclo de Controle com Ponte (Contraste Sofisticado)",
-                "Equilíbrio dos 5 Elementos (Integração Completa)",
-            ],
+            ["Ciclo de Geração (Sheng — Nutritivo e Acolhedor)", "Ciclo de Redução (Xie — Relaxante / Spa / Dormitório)", "Ciclo de Controle com Ponte (Contraste Sofisticado)", "Equilíbrio dos 5 Elementos (Integração Completa)"],
         )
 
     wx_palette = generate_wuxing_palette(primary_el, wx_strategy, project_mode)
     wx_hexes = [p["hex"] for p in wx_palette]
     wx_analysis = analyze_wuxing_balance(wx_hexes)
-
     render_palette_cards(wx_palette, kelvin_val)
 
-    col_p1, col_p2 = st.columns([1, 1.5])
-    with col_p1:
+    p1, p2 = st.columns([1, 1.5])
+    with p1:
         st.markdown("##### Pentagrama Wu Xing")
         st.markdown(render_wuxing_pentagram_svg(wx_analysis["counts"]), unsafe_allow_html=True)
-    with col_p2:
+    with p2:
         st.markdown("##### Simulação do Espaço")
-        st.markdown(render_scene_preview_svg(wx_hexes, project_mode, kelvin_val), unsafe_allow_html=True)
-        st.success(
-            f"**Equilíbrio:** {wx_analysis['yin_yang']}  \n"
-            f"**Geração (Sheng):** {', '.join(wx_analysis['sheng_pairs']) or '—'}  \n"
-            f"**Controle (Ke):** {', '.join(wx_analysis['ke_pairs']) or '—'}"
-        )
+        st.markdown(render_scene_preview_svg(wx_hexes, project_mode, room_type, kelvin_val), unsafe_allow_html=True)
+        st.success(f"**Equilíbrio:** {wx_analysis['yin_yang']}  \n**Geração (Sheng):** {', '.join(wx_analysis['sheng_pairs']) or '—'}  \n**Controle (Ke):** {', '.join(wx_analysis['ke_pairs']) or '—'}")
 
     render_validation_panel(wx_hexes, wx_analysis, project_mode, room_type)
     render_missing_elements_guidance(wx_analysis, project_mode)
@@ -2813,27 +2249,12 @@ with tab_feng:
         )
 
     st.divider()
-    render_export_buttons(
-        key_prefix="wuxing",
-        title=f"Harmonização Feng Shui — Elemento {primary_el}",
-        subtitle=wx_strategy,
-        palette_items=wx_palette,
-        mode=project_mode,
-        room_type=room_type,
-        kelvin=kelvin_val,
-        file_slug=f"memorial_feng_shui_{primary_el.lower()}",
-        include_json=False,
-    )
+    render_export_buttons("wuxing", f"Harmonização Feng Shui — Elemento {primary_el}", wx_strategy, wx_palette, project_mode, room_type, kelvin_val, f"memorial_feng_shui_{primary_el.lower()}")
 
-# =============================================================================
-# ABA 3: COLEÇÃO SANZO WADA (VOL. 1 E VOL. 2)
-# =============================================================================
+# --- ABA 3: SANZO WADA ---
 with tab_wada:
     st.subheader("Coleção Sanzo Wada (Vol. 1 & 2)")
-    st.caption(
-        "Curadoria baseada nos Volumes 1 e 2 (Seigensha / anos 1930) com tradução digital "
-        "aproximada e leitura OKLCH + Feng Shui para interiores e jardins."
-    )
+    st.caption("Curadoria baseada nos Volumes 1 e 2 (Seigensha / anos 1930) com tradução digital aproximada e leitura OKLCH + Feng Shui para interiores e jardins.")
 
     with st.expander("🔎 Filtrar Paletas de Sanzo Wada", expanded=False):
         wf1, wf2 = st.columns(2)
@@ -2841,49 +2262,27 @@ with tab_wada:
             f_vol = st.selectbox("Volume", ["Todos", "Vol. 1", "Vol. 2"])
             f_est = st.selectbox("Estação", ["Todas", "Primavera", "Verão", "Outono", "Inverno"])
         with wf2:
-            f_amb = st.selectbox(
-                "Aplicação",
-                ["Todos", "Interiores", "Exteriores / Jardins", "Ambos (Interiores & Jardins)"],
-            )
+            f_amb = st.selectbox("Aplicação", ["Todos", "Interiores", "Exteriores / Jardins", "Ambos (Interiores & Jardins)"])
             f_el = st.selectbox("Elemento Feng Shui", ["Todos"] + WU_XING_ORDER)
 
-    filtered_wada = []
-    for p in SANZO_WADA_PALETTES:
-        if f_vol != "Todos" and p["volume"] != f_vol:
-            continue
-        if f_amb != "Todos" and p["ambiente"] != f_amb:
-            continue
-        if f_est != "Todas" and p["estacao"] != f_est:
-            continue
-        if f_el != "Todos":
-            els_in_p = [classify_color_wuxing(c["hex"]) for c in p["cores"]]
-            if f_el not in els_in_p:
-                continue
-        filtered_wada.append(p)
+    filtered_wada = [
+        p for p in SANZO_WADA_PALETTES
+        if (f_vol == "Todos" or p["volume"] == f_vol)
+        and (f_amb == "Todos" or p["ambiente"] == f_amb)
+        and (f_est == "Todas" or p["estacao"] == f_est)
+        and (f_el == "Todos" or f_el in [classify_color_wuxing(c["hex"]) for c in p["cores"]])
+    ]
 
     if not filtered_wada:
         st.warning("Nenhuma paleta corresponde aos filtros. Ajuste as opções acima.")
     else:
-        wada_labels = [
-            f"[{p['id']}] {p['nome']} ({len(p['cores'])} cores • {p['volume']})"
-            for p in filtered_wada
-        ]
-        chosen_idx = st.selectbox(
-            f"Combinação ({len(filtered_wada)} disponíveis)",
-            range(len(filtered_wada)),
-            format_func=lambda i: wada_labels[i],
-        )
-        wada = filtered_wada[chosen_idx]
+        wada_labels = [f"[{p['id']}] {p['nome']} ({len(p['cores'])} cores • {p['volume']})" for p in filtered_wada]
+        wada = filtered_wada[st.selectbox(f"Combinação ({len(filtered_wada)} disponíveis)", range(len(filtered_wada)), format_func=lambda i: wada_labels[i])]
         wada_items = wada["cores"]
         wada_hexes = [c["hex"] for c in wada_items]
         wada_wx = analyze_wuxing_balance(wada_hexes)
 
-        st.markdown(
-            f"### {wada['nome']}  \n"
-            f"**Original:** {wada['en_name']} • *{wada['jp_name']}*  \n"
-            f"**Ref.:** {wada['volume']} (`{wada['id']}`) | **Estação:** {wada['estacao']} | **Vocação:** {wada['ambiente']}"
-        )
-
+        st.markdown(f"### {wada['nome']}  \n**Original:** {wada['en_name']} • *{wada['jp_name']}*  \n**Ref.:** {wada['volume']} (`{wada['id']}`) | **Estação:** {wada['estacao']} | **Vocação:** {wada['ambiente']}")
         render_palette_cards(wada_items, kelvin_val)
 
         wc1, wc2 = st.columns([1, 1.5])
@@ -2892,75 +2291,42 @@ with tab_wada:
             st.markdown(render_oklch_wheel_svg(wada_hexes), unsafe_allow_html=True)
         with wc2:
             st.markdown("##### Simulação no Ambiente")
-            st.markdown(render_scene_preview_svg(wada_hexes, project_mode, kelvin_val), unsafe_allow_html=True)
-            st.info(
-                f"**🏠 Interiores:** {wada['aplicacao_interior']}  \n\n"
-                f"**🌿 Exteriores / Jardins:** {wada['aplicacao_exterior']}"
-            )
+            st.markdown(render_scene_preview_svg(wada_hexes, project_mode, room_type, kelvin_val), unsafe_allow_html=True)
+            st.info(f"**🏠 Interiores:** {wada['aplicacao_interior']}  \n\n**🌿 Exteriores / Jardins:** {wada['aplicacao_exterior']}")
 
         render_validation_panel(wada_hexes, wada_wx, project_mode, room_type)
-
         if wada_wx["mediators"]:
             render_missing_elements_guidance(wada_wx, project_mode)
         else:
-            st.success(
-                f"Harmonia no ciclo Wu Xing ({wada_wx['yin_yang']}). "
-                f"Nutrição ativa: {', '.join(wada_wx['sheng_pairs']) or 'estabilidade elementar'}."
-            )
-
+            st.success(f"Harmonia no ciclo Wu Xing ({wada_wx['yin_yang']}). Nutrição ativa: {', '.join(wada_wx['sheng_pairs']) or 'estabilidade elementar'}.")
         render_material_recommendations(wada_wx["present"], project_mode)
 
         with st.expander("🖼️ Catálogo visual rápido das paletas filtradas", expanded=False):
-            catalog_rows = []
+            rows = []
             for p in filtered_wada:
-                swatches_html = "".join(
-                    f'<span style="display:inline-block; width:30px; height:20px; background:{c["hex"]}; '
-                    f'border-radius:4px; margin-right:3px; border:1px solid rgba(0,0,0,0.15);" title="{c["nome"]}"></span>'
-                    for c in p["cores"]
-                )
-                catalog_rows.append(
-                    f'<div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">'
-                    f'<div>{swatches_html}</div>'
-                    f'<div style="font-size:12.5px;"><b>{p["id"]}</b> — {p["nome"]} '
-                    f'<span style="opacity:0.7;">({p["volume"]})</span></div>'
-                    f'</div>'
-                )
-            st.markdown(clean_html("".join(catalog_rows)), unsafe_allow_html=True)
+                sw = "".join(f'<span style="display:inline-block;width:30px;height:20px;background:{c["hex"]};border-radius:4px;margin-right:3px;border:1px solid rgba(0,0,0,0.15);" title="{c["nome"]}"></span>' for c in p["cores"])
+                rows.append(f'<div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;"><div>{sw}</div><div style="font-size:12.5px;"><b>{p["id"]}</b> — {p["nome"]} <span style="opacity:0.7;">({p["volume"]})</span></div></div>')
+            st.markdown(clean_html("".join(rows)), unsafe_allow_html=True)
 
         st.divider()
         render_export_buttons(
-            key_prefix=f"wada_{wada['id']}",
-            title=f"Sanzo Wada ({wada['id']}) — {wada['nome']}",
-            subtitle=f"{wada['en_name']} | {wada['volume']} | Estação: {wada['estacao']}",
-            palette_items=wada_items,
-            mode=project_mode,
-            room_type=room_type,
-            kelvin=kelvin_val,
-            file_slug=f"sanzo_wada_{wada['id'].lower()}",
-            include_json=False,
-            extra_notes={
-                "Aplicação em Interiores": wada["aplicacao_interior"],
-                "Aplicação em Exteriores / Jardins": wada["aplicacao_exterior"],
-            },
+            f"wada_{wada['id']}", f"Sanzo Wada ({wada['id']}) — {wada['nome']}", f"{wada['en_name']} | {wada['volume']} | Estação: {wada['estacao']}",
+            wada_items, project_mode, room_type, kelvin_val, f"sanzo_wada_{wada['id'].lower()}",
+            extra_notes={"Aplicação em Interiores": wada["aplicacao_interior"], "Aplicação em Exteriores / Jardins": wada["aplicacao_exterior"]},
         )
 
-# =============================================================================
-# ABA 4: FUNDAMENTOS MATEMÁTICOS & GUIA DE PROJETO
-# =============================================================================
+# --- ABA 4: TEORIA ---
 with tab_theory:
     st.subheader("Equações e Fundamentos de Projeto")
-
     st.markdown(
         r"""
         ### 1. Por que usar OKLCH em vez de HSL/RGB?
-        No espaço **HSL**, um amarelo e um azul com o mesmo valor de luminosidade ($L = 50\%$) apresentam brilhos muito
-        diferentes ao olho humano. O espaço **OKLCH** (Björn Ottosson, 2020) corrige isso por percepção uniforme:
+        No espaço **HSL**, um amarelo e um azul com o mesmo valor de luminosidade ($L = 50\%$) apresentam brilhos muito diferentes ao olho humano. O espaço **OKLCH** (Björn Ottosson, 2020) corrige isso por percepção uniforme:
         - **$L \in [0, 1]$ (Luminosidade Perceptual):** claro/escuro real.
         - **$C \ge 0$ (Croma):** pureza cromática.
         - **$H \in [0^\circ, 360^\circ)$ (Matiz):** ângulo no círculo perceptual.
 
-        As harmonias usam rotações exatas $H_k = (H_0 + \Delta\theta_k) \bmod 360^\circ$, incluindo o
-        **Ângulo Áureo** ($\varphi \approx 137{,}5077^\circ$) da filotaxia vegetal.
+        As harmonias usam rotações exatas $H_k = (H_0 + \Delta\theta_k) \bmod 360^\circ$, incluindo o **Ângulo Áureo** ($\varphi \approx 137{,}5077^\circ$) da filotaxia vegetal.
 
         ---
 
