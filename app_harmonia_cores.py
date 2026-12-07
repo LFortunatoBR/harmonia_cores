@@ -1,18 +1,204 @@
+import hmac
 import json
 import math
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import streamlit as st
 
 # =============================================================================
-# CONFIGURAÇÃO DA PÁGINA
+# CONFIGURAÇÃO DA PÁGINA (MOBILE-FIRST)
 # =============================================================================
 st.set_page_config(
     page_title="Harmonia Cromática, Feng Shui & Sanzo Wada",
     page_icon="🎨",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="collapsed",
 )
+
+# =============================================================================
+# CSS RESPONSIVO (CELULAR + DESKTOP)
+# =============================================================================
+st.markdown(
+    """
+    <style>
+      /* Reduz margens desperdiçadas e melhora leitura em telas estreitas */
+      .block-container {
+        padding-top: 1.1rem;
+        padding-bottom: 2.5rem;
+        padding-left: 1rem;
+        padding-right: 1rem;
+        max-width: 1180px;
+      }
+
+      /* Oculta sidebar vazia para manter interface limpa no celular */
+      [data-testid="stSidebar"], [data-testid="collapsedControl"] {
+        display: none !important;
+      }
+
+      /* Abas com rolagem horizontal suave no mobile */
+      .stTabs [data-baseweb="tab-list"] {
+        gap: 6px;
+        overflow-x: auto;
+        flex-wrap: nowrap;
+        scrollbar-width: none;
+        padding-bottom: 4px;
+      }
+      .stTabs [data-baseweb="tab-list"]::-webkit-scrollbar {
+        display: none;
+      }
+      .stTabs [data-baseweb="tab"] {
+        white-space: nowrap;
+        padding: 8px 14px;
+        border-radius: 10px;
+        font-size: 0.92rem;
+      }
+
+      /* Botões confortáveis para toque no celular */
+      .stButton > button, .stDownloadButton > button {
+        min-height: 44px;
+        border-radius: 10px;
+        font-weight: 600;
+      }
+
+      /* Grade responsiva para cartões da paleta (2 colunas no celular, linha cheia no desktop) */
+      .palette-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(152px, 1fr));
+        gap: 10px;
+        margin: 0.6rem 0 1rem 0;
+      }
+      .swatch-card {
+        border-radius: 12px;
+        overflow: hidden;
+        border: 1px solid rgba(128, 128, 128, 0.22);
+        background: rgba(128, 128, 128, 0.04);
+        display: flex;
+        flex-direction: column;
+      }
+      .swatch-top {
+        padding: 12px 10px;
+        min-height: 98px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+      .swatch-meta {
+        padding: 8px 10px;
+        font-size: 11.5px;
+        line-height: 1.42;
+      }
+
+      /* Cartão de login centralizado */
+      .login-header {
+        text-align: center;
+        padding: 0.6rem 0 1rem 0;
+      }
+      .login-header h2 {
+        margin-bottom: 0.25rem;
+      }
+      .login-header p {
+        opacity: 0.78;
+        font-size: 0.92rem;
+        margin: 0;
+      }
+
+      /* Ajustes finos para celulares pequenos */
+      @media (max-width: 640px) {
+        h1 { font-size: 1.45rem !important; }
+        h2 { font-size: 1.22rem !important; }
+        h3 { font-size: 1.08rem !important; }
+        .palette-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 8px;
+        }
+        .swatch-top {
+          min-height: 86px;
+          padding: 10px 8px;
+        }
+        .swatch-meta {
+          font-size: 11px;
+          padding: 7px 8px;
+        }
+      }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+
+# =============================================================================
+# AUTENTICAÇÃO VIA st.secrets
+# =============================================================================
+def get_configured_password() -> Optional[str]:
+    """
+    Busca a senha nos secrets do Streamlit.
+    Reconhece chaves comuns: app_password, password, APP_PASSWORD, senha
+    (na raiz ou dentro de uma seção [auth]).
+    """
+    candidate_keys = ("app_password", "password", "APP_PASSWORD", "senha", "SENHA")
+    try:
+        for key in candidate_keys:
+            if key in st.secrets and st.secrets[key]:
+                return str(st.secrets[key])
+        if "auth" in st.secrets:
+            auth_section = st.secrets["auth"]
+            for key in candidate_keys:
+                if key in auth_section and auth_section[key]:
+                    return str(auth_section[key])
+    except Exception:
+        return None
+    return None
+
+
+def require_login() -> bool:
+    """Exibe tela de login otimizada para celular até a senha ser validada."""
+    if st.session_state.get("autenticado", False):
+        return True
+
+    secret_pwd = get_configured_password()
+
+    _, center_col, _ = st.columns([0.5, 2.2, 0.5])
+    with center_col:
+        st.markdown(
+            """
+            <div class="login-header">
+              <div style="font-size:2.4rem;">🎨</div>
+              <h2>Harmonia Cromática & Feng Shui</h2>
+              <p>Acesso restrito — informe a senha configurada no Streamlit Secrets</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        if not secret_pwd:
+            st.error(
+                "Nenhuma senha foi encontrada em `st.secrets`.\n\n"
+                "No painel do Streamlit Cloud (**Settings → Secrets**), adicione por exemplo:\n"
+                "```toml\napp_password = \"sua_senha_aqui\"\n```"
+            )
+            return False
+
+        with st.form("login_form", clear_on_submit=False):
+            typed_pwd = st.text_input(
+                "Senha de acesso",
+                type="password",
+                placeholder="Digite sua senha...",
+            )
+            submitted = st.form_submit_button("🔓 Entrar", use_container_width=True)
+
+            if submitted:
+                if hmac.compare_digest(typed_pwd.strip(), secret_pwd.strip()):
+                    st.session_state["autenticado"] = True
+                    st.rerun()
+                else:
+                    st.error("Senha incorreta. Tente novamente.")
+
+    return False
+
+
+if not require_login():
+    st.stop()
+
 
 # =============================================================================
 # 1. MOTOR MATEMÁTICO DE CORES (sRGB, Linear RGB, XYZ, CIELAB, OKLCH, CIEDE2000)
@@ -172,7 +358,6 @@ def rgb_to_lab(rgb: Tuple[int, int, int]) -> Tuple[float, float, float]:
     g = srgb_to_linear(rgb[1] / 255.0)
     b = srgb_to_linear(rgb[2] / 255.0)
 
-    # sRGB -> XYZ (D65)
     x = (0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047
     y = (0.2126729 * r + 0.7151522 * g + 0.0721750 * b) / 1.00000
     z = (0.0193339 * r + 0.1191920 * g + 0.9503041 * b) / 1.08883
@@ -275,15 +460,11 @@ def kelvin_to_rgb_whitepoint(kelvin: int) -> Tuple[float, float, float]:
 
 
 def apply_lighting_simulation(hex_color: str, kelvin: int, adaptation: float = 0.35) -> str:
-    """
-    Simula como uma superfície reage sob iluminação de temperatura 'kelvin',
-    incorporando adaptação cromática parcial do olho humano (von Kries suave).
-    """
+    """Simula a aparência da cor sob iluminação Kelvin com adaptação cromática suave."""
     if kelvin == 5500:
         return hex_color
     r, g, b = hex_to_rgb(hex_color)
     wr, wg, wb = kelvin_to_rgb_whitepoint(kelvin)
-    # Normaliza pela média para não escurecer demais a amostra
     avg = (wr + wg + wb) / 3.0
     fr = 1.0 + (wr / avg - 1.0) * adaptation
     fg = 1.0 + (wg / avg - 1.0) * adaptation
@@ -298,15 +479,9 @@ def apply_lighting_simulation(hex_color: str, kelvin: int, adaptation: float = 0
 # --- Lei de Proporção de Áreas de Goethe (Adaptada para OKLCH) ---
 
 def goethe_area_proportions(hex_colors: List[str]) -> List[float]:
-    """
-    Goethe propôs que cores mais luminosas/intensas exigem áreas menores para
-    equilíbrio visual (A_i inversamente proporcional ao peso luminoso-cromático).
-    Retorna lista de porcentagens somando 100%.
-    """
     weights = []
     for hx in hex_colors:
         L, C, _ = rgb_to_oklch(hex_to_rgb(hx))
-        # Brilho perceptual + força cromática: cores vibrantes/claras têm peso alto -> área menor
         brilliance = 0.25 + (L ** 1.15) * 0.65 + (C * 2.4)
         weights.append(1.0 / max(brilliance, 0.12))
     total = sum(weights)
@@ -390,21 +565,18 @@ def generate_harmony_oklch(
             if idx == 0:
                 Ln, Cn = L0, clamp(C0 * chroma_scale, 0.0, 0.32)
             else:
-                # Alterna leve variação de luminosidade para criar hierarquia espacial
                 shift = lightness_spread * (1 if idx % 2 == 1 else -0.8)
                 Ln = clamp(L0 + shift, 0.26, 0.88)
-                # Reduz levemente croma em tons complementares para naturalidade arquitetônica
                 Cn = clamp(C0 * chroma_scale * (0.88 if idx > 1 else 0.95), 0.01, 0.30)
             hx = oklch_to_hex(Ln, Cn, Hn)
             palette.append({"hex": hx, "role": roles[idx], "angle_offset": round(off, 1)})
 
     if add_architectural_neutral and len(palette) < 5:
-        # Neutro mineral sutilmente tingido pelo matiz dominante (coerência cromática)
         neutral_hex = oklch_to_hex(0.92, min(C0 * 0.12, 0.018), H0)
         palette.append(
             {
                 "hex": neutral_hex,
-                "role": "Neutro Arquitetônico (Respiro)",
+                "role": "Neutro Arquitetônico",
                 "angle_offset": 0.0,
             }
         )
@@ -541,50 +713,40 @@ def classify_color_wuxing(hex_color: str) -> str:
     """Classifica matematicamente qualquer cor no sistema dos 5 elementos (Wu Xing) via OKLCH."""
     L, C, H = rgb_to_oklch(hex_to_rgb(hex_color))
 
-    # Cores acromáticas ou quase neutras
     if C < 0.028:
         if L < 0.34:
-            return "Água"   # Pretos, grafites, carvão
+            return "Água"
         if L >= 0.72:
-            # Neutro claro quente (areia/creme) -> Terra; frio/puro -> Metal
             if C > 0.012 and 45.0 <= H <= 105.0:
                 return "Terra"
             return "Metal"
-        # Cinzas médios
         if 40.0 <= H <= 100.0 and C > 0.012:
             return "Terra"
         return "Metal"
 
-    # Classificação cromática por setor de Matiz (H) e Luminosidade (L) em OKLCH
-    if (H >= 325.0 or H < 46.0):
-        # Vermelhos, corais, terracotas, púrpuras quentes
+    if H >= 325.0 or H < 46.0:
         if L < 0.30 and C < 0.07:
             return "Água"
         if 35.0 <= H < 46.0 and C < 0.085:
-            return "Terra"  # Marrons terrosos
+            return "Terra"
         return "Fogo"
     elif 46.0 <= H < 112.0:
-        # Ocres, areias, amarelos, marrons claros/médios
         if L > 0.80 and C < 0.045:
             return "Metal"
         if 52.0 <= H < 72.0 and C > 0.16 and L > 0.62:
-            return "Fogo"  # Laranja/amarelo solar vibrante
+            return "Fogo"
         return "Terra"
     elif 112.0 <= H < 192.0:
-        # Verdes e verde-azulados
         return "Madeira"
     elif 192.0 <= H < 292.0:
-        # Azuis, cianos profundos, índigos
         if L > 0.78 and C < 0.06:
-            return "Metal"  # Azul-gelo quase branco
+            return "Metal"
         return "Água"
     else:
-        # 292..325: Violetas/roxos (Fogo se vibrantes, Água se muito escuros)
         return "Fogo" if (C > 0.09 or L > 0.45) else "Água"
 
 
 def analyze_wuxing_balance(hex_colors: List[str]) -> Dict:
-    """Analisa a distribuição dos 5 elementos, relações Sheng/Ke e equilíbrio Yin/Yang."""
     counts = {el: 0 for el in WU_XING_ORDER}
     per_color = []
     lum_sum = 0.0
@@ -617,7 +779,6 @@ def analyze_wuxing_balance(hex_colors: List[str]) -> Dict:
     else:
         yin_yang_status = "Equilíbrio Yin / Yang (confortável para permanência prolongada)"
 
-    # Sugestão de elemento mediador caso exista relação de controle sem ponte
     mediators = []
     for i, e1 in enumerate(WU_XING_ORDER):
         e_ctrl = WU_XING_ORDER[(i + 2) % 5]
@@ -640,33 +801,32 @@ def analyze_wuxing_balance(hex_colors: List[str]) -> Dict:
 
 
 def generate_wuxing_palette(primary_element: str, strategy: str, mode: str) -> List[Dict]:
-    """Gera uma paleta arquitetônica a partir de um elemento Wu Xing e estratégia de ciclo."""
     idx = WU_XING_ORDER.index(primary_element)
-    is_ext = (mode == "Exterior / Jardim")
+    is_ext = mode == "Exterior / Jardim"
 
     if strategy == "Ciclo de Geração (Sheng — Nutritivo e Acolhedor)":
         seq = [
             (WU_XING_ORDER[(idx - 1) % 5], "Nutridor / Base (55%)", 0.14 if not is_ext else 0.08, 0.72),
-            (WU_XING_ORDER[idx], "Elemento Principal (30%)", 0.0, 1.0),
+            (WU_XING_ORDER[idx], "Principal (30%)", 0.0, 1.0),
             (WU_XING_ORDER[(idx + 1) % 5], "Expressão / Acento (15%)", -0.04, 1.05),
         ]
     elif strategy == "Ciclo de Redução (Xie — Relaxante / Spa / Dormitório)":
         seq = [
-            (WU_XING_ORDER[idx], "Elemento Principal Suave (50%)", 0.10, 0.70),
+            (WU_XING_ORDER[idx], "Principal Suave (50%)", 0.10, 0.70),
             (WU_XING_ORDER[(idx + 1) % 5], "Drenagem / Calma (35%)", 0.06, 0.75),
             (WU_XING_ORDER[(idx + 2) % 5], "Aterramento Sutil (15%)", -0.08, 0.65),
         ]
     elif strategy == "Ciclo de Controle com Ponte (Contraste Sofisticado)":
         seq = [
-            (WU_XING_ORDER[idx], "Elemento Principal (45%)", 0.06, 0.85),
-            (WU_XING_ORDER[(idx + 1) % 5], "Elemento Ponte / Mediador (30%)", 0.12, 0.75),
-            (WU_XING_ORDER[(idx + 2) % 5], "Contraste Controlado (25%)", -0.05, 0.95),
+            (WU_XING_ORDER[idx], "Principal (45%)", 0.06, 0.85),
+            (WU_XING_ORDER[(idx + 1) % 5], "Ponte / Mediador (30%)", 0.12, 0.75),
+            (WU_XING_ORDER[(idx + 2) % 5], "Contraste (25%)", -0.05, 0.95),
         ]
-    else:  # Equilíbrio dos 5 Elementos
+    else:
         seq = [
             (WU_XING_ORDER[idx], "Dominante (40%)", 0.12, 0.72),
             (WU_XING_ORDER[(idx + 1) % 5], "Secundário (25%)", 0.04, 0.85),
-            (WU_XING_ORDER[(idx + 2) % 5], "Apoio Estrutural (15%)", 0.08, 0.68),
+            (WU_XING_ORDER[(idx + 2) % 5], "Apoio (15%)", 0.08, 0.68),
             (WU_XING_ORDER[(idx + 3) % 5], "Refinamento (12%)", 0.0, 0.75),
             (WU_XING_ORDER[(idx + 4) % 5], "Ponto Focal (8%)", -0.06, 0.95),
         ]
@@ -677,18 +837,15 @@ def generate_wuxing_palette(primary_element: str, strategy: str, mode: str) -> L
         Ln = clamp(L + dL, 0.24, 0.90)
         Cn = clamp(C * c_mult * (0.90 if is_ext else 1.0), 0.008, 0.22)
         hx = oklch_to_hex(Ln, Cn, H)
-        palette.append({"hex": hx, "role": f"{el} — {role}", "element": el})
+        palette.append({"hex": hx, "role": f"{el} • {role}", "element": el})
     return palette
 
 
 # =============================================================================
 # 3. BANCO DE COMBINAÇÕES SANZO WADA (VOL. 1 E VOL. 2 - CURADORIA REPRESENTATIVA)
 # =============================================================================
-# Nota: Os livros originais (1930s) e as reedições da Seigensha usam tintas/CMYK;
-# os códigos HEX abaixo são traduções digitais aproximadas para uso em tela e projeto.
 
 SANZO_WADA_PALETTES = [
-    # --- VOLUME 1 (Combinações clássicas de 2, 3 e 4 cores) ---
     {
         "id": "V1-009",
         "volume": "Vol. 1",
@@ -864,7 +1021,6 @@ SANZO_WADA_PALETTES = [
         "aplicacao_interior": "Quarto ou sala íntima acolhedora: linho nas paredes/cortinas, móveis em nogueira escura, plantas oliva e almofadas rosa suave.",
         "aplicacao_exterior": "Pátio interno com pergolado escuro, muros claros e floração delicada (ipê-rosa ou azaleia clara).",
     },
-    # --- VOLUME 2 (Paletas Sazonais & Aplicações em Interiores / Design) ---
     {
         "id": "V2-PRI-01",
         "volume": "Vol. 2",
@@ -984,12 +1140,13 @@ SANZO_WADA_PALETTES = [
     },
 ]
 
+
 # =============================================================================
-# 4. COMPONENTES VISUAIS EM SVG (RODA OKLCH, PREVIEW 60-30-10, PENTAGRAMA WU XING)
+# 4. COMPONENTES VISUAIS RESPONSIVOS EM SVG & HTML GRID
 # =============================================================================
 
 def render_oklch_wheel_svg(hex_colors: List[str], size: int = 290) -> str:
-    """Desenha o círculo cromático perceptual OKLCH com os pontos da paleta."""
+    """Desenha o círculo cromático perceptual OKLCH responsivo."""
     cx = cy = size / 2.0
     r_outer = size * 0.42
     r_inner = size * 0.25
@@ -1012,12 +1169,10 @@ def render_oklch_wheel_svg(hex_colors: List[str], size: int = 290) -> str:
             f'fill="{seg_col}" />'
         )
 
-    # Polígono e marcadores das cores da paleta
     pts = []
     markers = []
     for idx, hx in enumerate(hex_colors):
         L, C, H = rgb_to_oklch(hex_to_rgb(hx))
-        # Raio proporcional ao croma (0..0.28 mapeado para 0..r_outer*0.92)
         rad_c = min(C / 0.26, 1.0) * (r_outer * 0.90)
         ang = math.radians(H - 90.0)
         px = cx + rad_c * math.cos(ang)
@@ -1043,22 +1198,23 @@ def render_oklch_wheel_svg(hex_colors: List[str], size: int = 290) -> str:
             f'stroke="#222" stroke-width="1.5" stroke-linejoin="round"/>'
         )
 
-    svg = f"""
-    <svg width="{size}" height="{size}" viewBox="0 0 {size} {size}" xmlns="http://www.w3.org/2000/svg"
-         style="background:#FAFAFA; border-radius:14px; border:1px solid #E5E7EB;">
-      {''.join(segments)}
-      <circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r_inner:.1f}" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="1"/>
-      <text x="{cx:.1f}" y="{cy - 4:.1f}" text-anchor="middle" font-size="11" fill="#555" font-weight="600">OKLCH</text>
-      <text x="{cx:.1f}" y="{cy + 11:.1f}" text-anchor="middle" font-size="9" fill="#888">Perceptual</text>
-      {poly}
-      {''.join(markers)}
-    </svg>
+    return f"""
+    <div style="display:flex; justify-content:center;">
+      <svg viewBox="0 0 {size} {size}" xmlns="http://www.w3.org/2000/svg"
+           style="width:100%; max-width:300px; height:auto; background:#FAFAFA; border-radius:14px; border:1px solid #E5E7EB;">
+        {''.join(segments)}
+        <circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r_inner:.1f}" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="1"/>
+        <text x="{cx:.1f}" y="{cy - 4:.1f}" text-anchor="middle" font-size="11" fill="#555" font-weight="600">OKLCH</text>
+        <text x="{cx:.1f}" y="{cy + 11:.1f}" text-anchor="middle" font-size="9" fill="#888">Perceptual</text>
+        {poly}
+        {''.join(markers)}
+      </svg>
+    </div>
     """
-    return svg
 
 
 def render_wuxing_pentagram_svg(counts: Dict[str, int], size: int = 300) -> str:
-    """Desenha o diagrama dos 5 Elementos (Ciclo Sheng em círculo, Ke em estrela)."""
+    """Desenha o diagrama dos 5 Elementos responsivo."""
     cx = cy = size / 2.0
     R = size * 0.34
     coords = {}
@@ -1066,7 +1222,6 @@ def render_wuxing_pentagram_svg(counts: Dict[str, int], size: int = 300) -> str:
         ang = math.radians(-90.0 + i * 72.0)
         coords[el] = (cx + R * math.cos(ang), cy + R * math.sin(ang))
 
-    # Ciclo de Controle (Ke - estrela interna)
     ke_lines = []
     for i, el in enumerate(WU_XING_ORDER):
         target = WU_XING_ORDER[(i + 2) % 5]
@@ -1080,7 +1235,6 @@ def render_wuxing_pentagram_svg(counts: Dict[str, int], size: int = 300) -> str:
             f'stroke="{stroke}" stroke-width="{width}" stroke-dasharray="4,3"/>'
         )
 
-    # Ciclo de Geração (Sheng - pentágono externo)
     sheng_lines = []
     for i, el in enumerate(WU_XING_ORDER):
         target = WU_XING_ORDER[(i + 1) % 5]
@@ -1113,19 +1267,21 @@ def render_wuxing_pentagram_svg(counts: Dict[str, int], size: int = 300) -> str:
         )
 
     return f"""
-    <svg width="{size}" height="{size}" viewBox="0 0 {size} {size}" xmlns="http://www.w3.org/2000/svg"
-         style="background:#FAFAFA; border-radius:14px; border:1px solid #E5E7EB;">
-      {''.join(ke_lines)}
-      {''.join(sheng_lines)}
-      {''.join(nodes)}
-      <text x="12" y="{size - 10}" font-size="9.5" fill="#2E7D5B" font-weight="600">━━ Geração (Sheng)</text>
-      <text x="{size - 115}" y="{size - 10}" font-size="9.5" fill="#C85A46" font-weight="600">┄┄ Controle (Ke)</text>
-    </svg>
+    <div style="display:flex; justify-content:center;">
+      <svg viewBox="0 0 {size} {size}" xmlns="http://www.w3.org/2000/svg"
+           style="width:100%; max-width:300px; height:auto; background:#FAFAFA; border-radius:14px; border:1px solid #E5E7EB;">
+        {''.join(ke_lines)}
+        {''.join(sheng_lines)}
+        {''.join(nodes)}
+        <text x="12" y="{size - 10}" font-size="9.5" fill="#2E7D5B" font-weight="600">━━ Geração (Sheng)</text>
+        <text x="{size - 115}" y="{size - 10}" font-size="9.5" fill="#C85A46" font-weight="600">┄┄ Controle (Ke)</text>
+      </svg>
+    </div>
     """
 
 
 def render_scene_preview_svg(hex_colors: List[str], mode: str, kelvin: int) -> str:
-    """Preview arquitetônico esquemático (Interior ou Exterior/Jardim) aplicando a paleta e luz Kelvin."""
+    """Preview arquitetônico responsivo aplicando a paleta e luz Kelvin."""
     sim = [apply_lighting_simulation(hx, kelvin) for hx in hex_colors]
     c_dom = sim[0]
     c_sec = sim[1] if len(sim) > 1 else sim[0]
@@ -1134,28 +1290,20 @@ def render_scene_preview_svg(hex_colors: List[str], mode: str, kelvin: int) -> s
 
     if mode == "Interior":
         return f"""
-        <svg width="100%" height="220" viewBox="0 0 520 220" xmlns="http://www.w3.org/2000/svg"
-             style="border-radius:14px; border:1px solid #E5E7EB;">
-          <!-- Parede principal (60%) -->
+        <svg viewBox="0 0 520 220" xmlns="http://www.w3.org/2000/svg"
+             style="width:100%; height:auto; border-radius:14px; border:1px solid #E5E7EB; display:block;">
           <rect x="0" y="0" width="520" height="150" fill="{c_dom}"/>
-          <!-- Forro / Sanca com luz -->
           <rect x="0" y="0" width="520" height="16" fill="{c_ext}" opacity="0.88"/>
-          <!-- Piso (30%) -->
           <polygon points="0,150 520,150 520,220 0,220" fill="{c_sec}"/>
           <line x1="0" y1="150" x2="520" y2="150" stroke="#222" stroke-opacity="0.18" stroke-width="1.5"/>
-          <!-- Janela com vista -->
           <rect x="36" y="34" width="128" height="92" rx="3" fill="#E8F1F5" stroke="#222" stroke-width="4"/>
           <line x1="100" y1="34" x2="100" y2="126" stroke="#222" stroke-width="3"/>
-          <!-- Quadro / Painel decorativo -->
           <rect x="208" y="36" width="104" height="62" rx="2" fill="{c_ext}" stroke="#333" stroke-width="2"/>
           <circle cx="260" cy="67" r="18" fill="{c_acc}"/>
-          <!-- Sofá / Mobiliário principal (30%) -->
           <rect x="186" y="114" width="170" height="48" rx="8" fill="{c_sec}" stroke="#222" stroke-opacity="0.25"/>
           <rect x="196" y="102" width="150" height="24" rx="6" fill="{c_sec}" stroke="#222" stroke-opacity="0.25"/>
-          <!-- Almofadas de acento (10%) -->
           <rect x="206" y="112" width="28" height="22" rx="4" fill="{c_acc}"/>
           <rect x="308" y="112" width="28" height="22" rx="4" fill="{c_acc}"/>
-          <!-- Vaso com planta natural -->
           <rect x="415" y="132" width="34" height="34" rx="4" fill="{c_acc}"/>
           <ellipse cx="432" cy="112" rx="20" ry="24" fill="#4D774E"/>
           <ellipse cx="418" cy="120" rx="12" ry="15" fill="#638E5F"/>
@@ -1166,30 +1314,21 @@ def render_scene_preview_svg(hex_colors: List[str], mode: str, kelvin: int) -> s
         """
     else:
         return f"""
-        <svg width="100%" height="220" viewBox="0 0 520 220" xmlns="http://www.w3.org/2000/svg"
-             style="border-radius:14px; border:1px solid #E5E7EB;">
-          <!-- Céu natural -->
+        <svg viewBox="0 0 520 220" xmlns="http://www.w3.org/2000/svg"
+             style="width:100%; height:auto; border-radius:14px; border:1px solid #E5E7EB; display:block;">
           <rect x="0" y="0" width="520" height="125" fill="#DCEAF2"/>
-          <!-- Plano de piso / jardim -->
           <rect x="0" y="125" width="520" height="95" fill="{c_sec}"/>
-          <!-- Volume arquitetônico principal (fachada 60%) -->
           <rect x="75" y="42" width="250" height="108" fill="{c_dom}" stroke="#222" stroke-opacity="0.15"/>
-          <!-- Marquise / Pergolado -->
           <rect x="65" y="36" width="270" height="14" fill="{c_ext}"/>
-          <!-- Esquadria / Vidro -->
           <rect x="108" y="66" width="112" height="84" fill="#2A3942" stroke="#181818" stroke-width="3"/>
           <rect x="114" y="72" width="48" height="72" fill="#8FB3C4" opacity="0.55"/>
           <rect x="166" y="72" width="48" height="72" fill="#8FB3C4" opacity="0.45"/>
-          <!-- Detalhe de fachada / muro de acento -->
           <rect x="242" y="66" width="62" height="84" fill="{c_acc}"/>
-          <!-- Caminho mineral -->
           <polygon points="140,150 205,150 245,220 100,220" fill="{c_ext}" opacity="0.9"/>
-          <!-- Maciços vegetais do jardim -->
           <circle cx="408" cy="112" r="38" fill="#4B744B"/>
           <circle cx="448" cy="126" r="28" fill="#658D5B"/>
           <rect x="404" y="144" width="10" height="32" fill="#5D4433"/>
           <ellipse cx="44" cy="144" rx="28" ry="18" fill="#527C52"/>
-          <!-- Flores / Vaso de acento -->
           <circle cx="366" cy="158" r="14" fill="{c_acc}"/>
           <circle cx="384" cy="166" r="10" fill="{c_acc}" opacity="0.85"/>
           <text x="14" y="206" font-size="11" font-weight="600" fill="{ideal_text_color(c_sec)}">
@@ -1200,11 +1339,11 @@ def render_scene_preview_svg(hex_colors: List[str], mode: str, kelvin: int) -> s
 
 
 def render_palette_cards(palette_items: List[Dict], kelvin: int):
-    """Renderiza cartões completos para cada cor com métricas técnicas e Feng Shui."""
-    cols = st.columns(len(palette_items))
+    """Renderiza cartões em CSS Grid responsivo (2 por linha no celular, linha cheia no desktop)."""
     goethe_pcts = goethe_area_proportions([p["hex"] for p in palette_items])
+    cards_html = []
 
-    for idx, (col, item) in enumerate(zip(cols, palette_items)):
+    for idx, item in enumerate(palette_items):
         hx = item["hex"]
         sim_hx = apply_lighting_simulation(hx, kelvin)
         rgb = hex_to_rgb(hx)
@@ -1215,31 +1354,30 @@ def render_palette_cards(palette_items: List[Dict], kelvin: int):
         txt = ideal_text_color(sim_hx)
         label = item.get("nome") or item.get("role", f"Cor {idx + 1}")
 
-        with col:
-            st.markdown(
-                f"""
-                <div style="background:{sim_hx}; color:{txt}; padding:16px 12px; border-radius:12px;
-                            border:1px solid rgba(0,0,0,0.12); min-height:118px; display:flex;
-                            flex-direction:column; justify-content:space-between;">
-                  <div style="font-size:12px; font-weight:700; opacity:0.92;">{idx + 1}. {label}</div>
-                  <div>
-                    <div style="font-size:16px; font-weight:800; letter-spacing:0.5px;">{hx}</div>
-                    <div style="font-size:11px; opacity:0.88;">{WU_XING_DATA[el]['emoji']} {el} • LRV {lrv:.0f}%</div>
-                  </div>
+        cards_html.append(
+            f"""
+            <div class="swatch-card">
+              <div class="swatch-top" style="background:{sim_hx}; color:{txt};">
+                <div style="font-size:11.5px; font-weight:700; opacity:0.93;">{idx + 1}. {label}</div>
+                <div>
+                  <div style="font-size:15px; font-weight:800; letter-spacing:0.4px;">{hx}</div>
+                  <div style="font-size:11px; opacity:0.88;">{WU_XING_DATA[el]['emoji']} {el} • LRV {lrv:.0f}%</div>
                 </div>
-                """,
-                unsafe_allow_html=True,
-            )
-            st.caption(
-                f"**Área Goethe:** {goethe_pcts[idx]}%  \n"
-                f"**RGB:** {rgb[0]}, {rgb[1]}, {rgb[2]}  \n"
-                f"**CMYK:** {cmyk[0]}/{cmyk[1]}/{cmyk[2]}/{cmyk[3]}  \n"
-                f"**OKLCH:** L={L:.2f} C={C:.3f} H={H:.0f}°"
-            )
+              </div>
+              <div class="swatch-meta">
+                <b>Área Goethe:</b> {goethe_pcts[idx]}%<br/>
+                <b>RGB:</b> {rgb[0]}, {rgb[1]}, {rgb[2]}<br/>
+                <b>CMYK:</b> {cmyk[0]}/{cmyk[1]}/{cmyk[2]}/{cmyk[3]}<br/>
+                <b>OKLCH:</b> {L:.2f} / {C:.3f} / {H:.0f}°
+              </div>
+            </div>
+            """
+        )
+
+    st.markdown(f'<div class="palette-grid">{"".join(cards_html)}</div>', unsafe_allow_html=True)
 
 
 def render_material_recommendations(elements: List[str], mode: str):
-    """Lista recomendações práticas de materiais naturais para os elementos presentes."""
     unique_els = []
     for e in elements:
         if e not in unique_els:
@@ -1248,23 +1386,21 @@ def render_material_recommendations(elements: List[str], mode: str):
     key_mat = "materiais_interior" if mode == "Interior" else "materiais_exterior"
     titulo_modo = "Interiores" if mode == "Interior" else "Exteriores e Jardins"
 
-    st.markdown(f"#### 🧱 Indicação de Materiais Naturais para **{titulo_modo}**")
-    for el in unique_els:
+    st.markdown(f"#### 🧱 Materiais Naturais — **{titulo_modo}**")
+    for idx, el in enumerate(unique_els):
         info = WU_XING_DATA[el]
-        with st.expander(f"{info['emoji']} Elemento {el} — {info['hanzi']} | {info['energia']}", expanded=True):
-            c1, c2 = st.columns([2, 1])
-            with c1:
-                st.markdown("**Materiais recomendados:**")
-                for m in info[key_mat]:
-                    st.markdown(f"- {m}")
-            with c2:
-                st.markdown(f"**Formas:** {info['formas']}")
-                st.markdown(f"**Direção Baguá:** {info['direcao']}")
-                st.markdown(f"**Polaridade:** {info['yin_yang']}")
+        # No celular, deixa o primeiro expandido e os demais recolhidos para evitar rolagem excessiva
+        with st.expander(f"{info['emoji']} {el} — {info['hanzi']} | {info['energia']}", expanded=(idx == 0)):
+            st.markdown("**Materiais recomendados:**")
+            for m in info[key_mat]:
+                st.markdown(f"- {m}")
+            st.caption(
+                f"**Formas:** {info['formas']}  \n"
+                f"**Baguá:** {info['direcao']} • **Polaridade:** {info['yin_yang']}"
+            )
 
 
 def build_export_markdown(title: str, palette_items: List[Dict], mode: str, kelvin: int) -> str:
-    """Monta memorial descritivo em Markdown pronto para download."""
     hexes = [p["hex"] for p in palette_items]
     goethe = goethe_area_proportions(hexes)
     wx = analyze_wuxing_balance(hexes)
@@ -1309,81 +1445,83 @@ def build_export_markdown(title: str, palette_items: List[Dict], mode: str, kelv
 
 
 # =============================================================================
-# 5. BARRA LATERAL (CONTEXTO DO PROJETO)
+# 5. CABEÇALHO & CONTEXTO DO PROJETO (OTIMIZADO PARA TOQUE NO CELULAR)
 # =============================================================================
 
-with st.sidebar:
-    st.title("🏛️ Contexto do Projeto")
-    project_mode = st.radio(
-        "Tipo de Espaço",
-        ["Interior", "Exterior / Jardim"],
-        help="Ajusta as indicações de materiais naturais, LRV térmico e a simulação visual.",
-    )
+top_l, top_r = st.columns([4, 1])
+with top_l:
+    st.title("🎨 Harmonia Cromática & Feng Shui")
+with top_r:
+    if st.button("🔒 Sair", use_container_width=True):
+        st.session_state["autenticado"] = False
+        st.rerun()
 
-    if project_mode == "Interior":
-        room_type = st.selectbox(
-            "Ambiente",
-            [
-                "Sala de Estar / Living",
-                "Dormitório / Suíte",
-                "Cozinha / Área Gourmet",
-                "Banheiro / Spa",
-                "Escritório / Estúdio",
-            ],
+kelvin_options = {
+    "2700K — Quente": 2700,
+    "3000K — LED Residencial": 3000,
+    "4000K — LED Neutro": 4000,
+    "5500K — Luz Solar": 5500,
+    "6500K — Luz Fria": 6500,
+}
+
+with st.expander("⚙️ Contexto do Projeto (Interior / Exterior & Iluminação)", expanded=False):
+    ctx1, ctx2, ctx3 = st.columns(3)
+    with ctx1:
+        project_mode = st.radio(
+            "Tipo de Espaço",
+            ["Interior", "Exterior / Jardim"],
+            horizontal=True,
         )
-        default_k = 3000
-    else:
-        room_type = st.selectbox(
-            "Espaço Externo",
-            [
-                "Fachada Residencial",
-                "Jardim Tropical / Contemporâneo",
-                "Jardim Zen / Mineral",
-                "Área de Piscina / Lazer",
-                "Varanda / Pátio Integrado",
-            ],
+    with ctx2:
+        if project_mode == "Interior":
+            room_type = st.selectbox(
+                "Ambiente",
+                [
+                    "Sala de Estar / Living",
+                    "Dormitório / Suíte",
+                    "Cozinha / Área Gourmet",
+                    "Banheiro / Spa",
+                    "Escritório / Estúdio",
+                ],
+            )
+            default_k_idx = 1  # 3000K
+        else:
+            room_type = st.selectbox(
+                "Espaço Externo",
+                [
+                    "Fachada Residencial",
+                    "Jardim Tropical / Contemporâneo",
+                    "Jardim Zen / Mineral",
+                    "Área de Piscina / Lazer",
+                    "Varanda / Pátio Integrado",
+                ],
+            )
+            default_k_idx = 3  # 5500K
+    with ctx3:
+        selected_k_label = st.selectbox(
+            "Simulação de Iluminação",
+            list(kelvin_options.keys()),
+            index=default_k_idx,
         )
-        default_k = 5500
+        kelvin_val = kelvin_options[selected_k_label]
 
-    kelvin_options = {
-        "2700K — Luz Quente Aconchegante": 2700,
-        "3000K — LED Quente Residencial": 3000,
-        "4000K — LED Neutro Trabalho": 4000,
-        "5500K — Luz Solar Direta (Referência)": 5500,
-        "6500K — Céu Nublado / Luz Fria": 6500,
-    }
-    kelvin_labels = list(kelvin_options.keys())
-    default_idx = [v for v in kelvin_options.values()].index(default_k)
-    selected_k_label = st.selectbox(
-        "Simulação de Iluminação",
-        kelvin_labels,
-        index=default_idx,
-        help="Simula o deslocamento visual da paleta sob a temperatura de cor selecionada.",
-    )
-    kelvin_val = kelvin_options[selected_k_label]
-
-    st.divider()
-    st.markdown(
-        "**Dica Técnica de LRV:**\n"
-        "- **Interiores:** tetos > 80%, paredes principais 50–75% reduzem necessidade de luz artificial.\n"
-        "- **Fachadas ensolaradas:** LRV > 45% reduz absorção de calor e dilatação do revestimento."
+    st.caption(
+        "**LRV de referência:** Interiores (tetos acima de 80%, paredes 50–75%) • "
+        "Fachadas ensolaradas (acima de 45% reduz carga térmica)."
     )
 
-# =============================================================================
-# 6. CABEÇALHO E ABAS PRINCIPAIS
-# =============================================================================
+st.caption(f"Ativo: **{project_mode} • {room_type}** | Luz: **{kelvin_val}K**")
 
-st.title("🎨 Sistema de Harmonia Cromática, Feng Shui & Sanzo Wada")
-st.caption(
-    f"Projeto ativo: **{project_mode} — {room_type}** | Iluminação simulada: **{kelvin_val}K**"
-)
+# =============================================================================
+# 6. ABAS PRINCIPAIS (RÓTULOS COMPACTOS PARA MOBILE)
+# =============================================================================
 
 tab_math, tab_feng, tab_wada, tab_theory = st.tabs(
     [
-        "📐 Matemática das Cores (OKLCH)",
-        "☯️ Feng Shui & Materiais Naturais",
-        "🇯🇵 Coleção Sanzo Wada (Vol. 1 & 2)",
-        "📚 Equações & Guia de Projeto",
+        "📐 OKLCH",
+        "☯️ Feng Shui",
+        "🇯🇵 Sanzo Wada",
+        "📚 Teoria",
     ]
 )
 
@@ -1391,20 +1529,21 @@ tab_math, tab_feng, tab_wada, tab_theory = st.tabs(
 # ABA 1: LABORATÓRIO MATEMÁTICO DE CORES
 # =============================================================================
 with tab_math:
-    st.subheader("Gerador Perceptual OKLCH com Análise Colorimétrica Completa")
-    c_ctrl1, c_ctrl2, c_ctrl3, c_ctrl4 = st.columns([1, 2, 1.3, 1.3])
-
+    st.subheader("Gerador Perceptual OKLCH")
+    c_ctrl1, c_ctrl2 = st.columns([1, 2.2])
     with c_ctrl1:
         base_hex = st.color_picker("Cor Base", "#6B826E")
     with c_ctrl2:
-        harmony_type = st.selectbox("Regra Geométrica de Harmonia", list(HARMONY_DEFINITIONS.keys()))
+        harmony_type = st.selectbox("Regra Geométrica", list(HARMONY_DEFINITIONS.keys()))
+
+    c_ctrl3, c_ctrl4 = st.columns(2)
     with c_ctrl3:
-        chroma_scale = st.slider("Saturação / Croma (escala)", 0.30, 1.50, 0.95, 0.05)
+        chroma_scale = st.slider("Saturação / Croma", 0.30, 1.50, 0.95, 0.05)
     with c_ctrl4:
         light_spread = st.slider("Contraste de Luminosidade", 0.00, 0.25, 0.12, 0.01)
 
     add_neutral = st.checkbox(
-        "Incluir Neutro Arquitetônico tingido pelo matiz base (respiro visual)",
+        "Incluir Neutro Arquitetônico tingido pelo matiz base",
         value=True,
     )
 
@@ -1418,69 +1557,67 @@ with tab_math:
         add_architectural_neutral=add_neutral,
     )
     math_hexes = [p["hex"] for p in math_palette]
+    wx_math = analyze_wuxing_balance(math_hexes)
 
     render_palette_cards(math_palette, kelvin_val)
-    st.markdown("")
 
-    col_vis1, col_vis2 = st.columns([1.05, 1.65])
+    col_vis1, col_vis2 = st.columns([1, 1.5])
     with col_vis1:
-        st.markdown("##### Círculo Perceptual OKLCH")
+        st.markdown("##### Círculo OKLCH")
         st.markdown(render_oklch_wheel_svg(math_hexes), unsafe_allow_html=True)
     with col_vis2:
-        st.markdown("##### Preview Esquemático (60-30-10 & Luz Kelvin)")
+        st.markdown("##### Preview (60-30-10 & Kelvin)")
         st.markdown(render_scene_preview_svg(math_hexes, project_mode, kelvin_val), unsafe_allow_html=True)
 
-        # Diagnóstico resumido
-        wx_math = analyze_wuxing_balance(math_hexes)
         m1, m2, m3 = st.columns(3)
         m1.metric("LRV Médio", f"{wx_math['avg_lrv']}%")
-        # Maior contraste WCAG da paleta
-        max_wcag = max(
-            wcag_contrast(hex_to_rgb(a), hex_to_rgb(b))
-            for i, a in enumerate(math_hexes)
-            for b in math_hexes[i + 1 :]
-        ) if len(math_hexes) > 1 else 1.0
-        m2.metric("Máx. Contraste WCAG", f"{max_wcag:.2f}:1")
-        m3.metric("Elementos Wu Xing", f"{len(wx_math['present'])} / 5")
+        max_wcag = (
+            max(
+                wcag_contrast(hex_to_rgb(a), hex_to_rgb(b))
+                for i, a in enumerate(math_hexes)
+                for b in math_hexes[i + 1 :]
+            )
+            if len(math_hexes) > 1
+            else 1.0
+        )
+        m2.metric("Máx. WCAG", f"{max_wcag:.1f}:1")
+        m3.metric("Wu Xing", f"{len(wx_math['present'])} / 5")
 
-    # Matriz de Distância Perceptual CIEDE2000
-    st.markdown("##### Matriz de Diferença Perceptual CIEDE2000 (ΔE₀₀)")
-    st.caption(
-        "Referência prática: ΔE < 2 (quase idênticas) | 2–10 (variação tonal sutil) | "
-        "10–35 (contraste harmônico) | > 40 (contraste acentuado / destaque)."
-    )
-    labs = [rgb_to_lab(hex_to_rgb(h)) for h in math_hexes]
-    matrix_rows = []
-    for i in range(len(math_hexes)):
-        row = {"Cor": f"Cor {i + 1} ({math_hexes[i]})"}
-        for j in range(len(math_hexes)):
-            val = 0.0 if i == j else ciede2000(labs[i], labs[j])
-            row[f"Cor {j + 1}"] = round(val, 1)
-        matrix_rows.append(row)
-    st.dataframe(matrix_rows, use_container_width=True, hide_index=True)
+    with st.expander("📊 Matriz de Diferença Perceptual CIEDE2000 (ΔE₀₀)", expanded=False):
+        st.caption(
+            "ΔE abaixo de 2 (quase idênticas) | 2–10 (variação sutil) | "
+            "10–35 (contraste harmônico) | acima de 40 (destaque forte)."
+        )
+        labs = [rgb_to_lab(hex_to_rgb(h)) for h in math_hexes]
+        matrix_rows = []
+        for i in range(len(math_hexes)):
+            row = {"Cor": f"C{i + 1} ({math_hexes[i]})"}
+            for j in range(len(math_hexes)):
+                val = 0.0 if i == j else ciede2000(labs[i], labs[j])
+                row[f"C{j + 1}"] = round(val, 1)
+            matrix_rows.append(row)
+        st.dataframe(matrix_rows, use_container_width=True, hide_index=True)
 
-    # Ligação direta com Materiais Naturais e Feng Shui
     st.divider()
     st.markdown(
-        f"**Leitura Feng Shui desta paleta:** {wx_math['yin_yang']} • "
+        f"**Leitura Feng Shui:** {wx_math['yin_yang']} • "
         f"Elementos ativos: **{', '.join(wx_math['present'])}**"
     )
     for med in wx_math["mediators"]:
         st.warning(med)
     render_material_recommendations(wx_math["present"], project_mode)
 
-    # Botões de Exportação
     exp1, exp2 = st.columns(2)
     md_report = build_export_markdown(f"Harmonia {harmony_type}", math_palette, project_mode, kelvin_val)
     exp1.download_button(
-        "📄 Baixar Memorial Completo (.md)",
+        "📄 Baixar Memorial (.md)",
         data=md_report,
         file_name="memorial_harmonia_cores.md",
         mime="text/markdown",
         use_container_width=True,
     )
     exp2.download_button(
-        "📦 Exportar Paleta (.json)",
+        "📦 Exportar JSON (.json)",
         data=json.dumps(math_palette, indent=2, ensure_ascii=False),
         file_name="paleta_oklch.json",
         mime="application/json",
@@ -1491,17 +1628,17 @@ with tab_math:
 # ABA 2: FENG SHUI (WU XING) & MATERIAIS NATURAIS
 # =============================================================================
 with tab_feng:
-    st.subheader("Harmonização pelos 5 Elementos da Natureza (Wu Xing)")
+    st.subheader("Harmonização pelos 5 Elementos (Wu Xing)")
     fc1, fc2 = st.columns([1.2, 1.8])
     with fc1:
         primary_el = st.selectbox(
-            "Elemento Principal do Ambiente",
+            "Elemento Principal",
             WU_XING_ORDER,
             format_func=lambda e: f"{WU_XING_DATA[e]['emoji']} {e} — {WU_XING_DATA[e]['hanzi']}",
         )
     with fc2:
         wx_strategy = st.selectbox(
-            "Estratégia do Ciclo Feng Shui",
+            "Estratégia do Ciclo",
             [
                 "Ciclo de Geração (Sheng — Nutritivo e Acolhedor)",
                 "Ciclo de Redução (Xie — Relaxante / Spa / Dormitório)",
@@ -1515,65 +1652,65 @@ with tab_feng:
     wx_analysis = analyze_wuxing_balance(wx_hexes)
 
     render_palette_cards(wx_palette, kelvin_val)
-    st.markdown("")
 
-    col_p1, col_p2 = st.columns([1.05, 1.65])
+    col_p1, col_p2 = st.columns([1, 1.5])
     with col_p1:
-        st.markdown("##### Pentagrama dos 5 Elementos")
+        st.markdown("##### Pentagrama Wu Xing")
         st.markdown(render_wuxing_pentagram_svg(wx_analysis["counts"]), unsafe_allow_html=True)
     with col_p2:
-        st.markdown("##### Aplicação no Espaço Selecionado")
+        st.markdown("##### Simulação do Espaço")
         st.markdown(render_scene_preview_svg(wx_hexes, project_mode, kelvin_val), unsafe_allow_html=True)
         st.success(
-            f"**Equilíbrio Energético:** {wx_analysis['yin_yang']}  \n"
-            f"**Geração ativa (Sheng):** {', '.join(wx_analysis['sheng_pairs']) or '—'}  \n"
-            f"**Controle ativo (Ke):** {', '.join(wx_analysis['ke_pairs']) or '—'}"
+            f"**Equilíbrio:** {wx_analysis['yin_yang']}  \n"
+            f"**Geração (Sheng):** {', '.join(wx_analysis['sheng_pairs']) or '—'}  \n"
+            f"**Controle (Ke):** {', '.join(wx_analysis['ke_pairs']) or '—'}"
         )
 
     render_material_recommendations(wx_analysis["present"], project_mode)
 
-    st.divider()
-    st.markdown("#### 🧭 Guia Rápido: Escolha do Elemento por Finalidade de Ambiente")
-    st.markdown(
-        """
-        | Ambiente (Interior ou Exterior) | Elementos Recomendados | Por quê? |
-        |---|---|---|
-        | **Sala de Estar / Varanda Gourmet** | Terra + Madeira + toque de Fogo | Aterramento acolhedor, vitalidade e calor social (luz 2700K–3000K). |
-        | **Dormitório / Quarto** | Terra + Metal suave ou Água suave | Predominância Yin, baixo croma e estímulo controlado para descanso. |
-        | **Escritório / Estúdio** | Metal + Madeira + Água | Clareza mental, organização e criatividade em equilíbrio. |
-        | **Banheiro / Spa** | Água + Madeira + Terra clara | A Madeira absorve o excesso de Água e traz calor tátil natural. |
-        | **Jardim Tropical / Pátio** | Madeira + Terra + Água | Folhagens vivas, pedras minerais drenantes e espelho d'água/piscina. |
-        | **Fachada Solar (Oeste/Norte)** | Terra clara + Metal (LRV alto) + Água | Reflete calor excessivo (Fogo solar) e reduz fadiga térmica. |
-        """
-    )
+    with st.expander("🧭 Guia Rápido: Elemento por Ambiente", expanded=False):
+        st.markdown(
+            """
+            | Ambiente | Elementos | Motivo |
+            |---|---|---|
+            | **Sala / Gourmet** | Terra + Madeira + Fogo | Acolhimento, vitalidade e calor social (2700K–3000K). |
+            | **Dormitório** | Terra + Metal ou Água suave | Predominância Yin e baixo croma para repouso. |
+            | **Escritório** | Metal + Madeira + Água | Foco, organização e fluidez criativa. |
+            | **Banheiro / Spa** | Água + Madeira + Terra | A Madeira absorve excesso de Água e aquece o espaço. |
+            | **Jardim / Pátio** | Madeira + Terra + Água | Vegetação viva, pedras drenantes e água. |
+            | **Fachada Solar** | Terra clara + Metal + Água | LRV alto reflete calor excessivo do sol. |
+            """
+        )
 
     st.download_button(
-        "📄 Baixar Memorial Feng Shui & Materiais (.md)",
+        "📄 Baixar Memorial Feng Shui (.md)",
         data=build_export_markdown(f"Feng Shui — {primary_el}", wx_palette, project_mode, kelvin_val),
         file_name=f"memorial_feng_shui_{primary_el.lower()}.md",
         mime="text/markdown",
+        use_container_width=True,
     )
 
 # =============================================================================
 # ABA 3: COLEÇÃO SANZO WADA (VOL. 1 E VOL. 2)
 # =============================================================================
 with tab_wada:
-    st.subheader("Coleção Curada — Dicionário de Combinações de Cores (Sanzo Wada)")
+    st.subheader("Coleção Sanzo Wada (Vol. 1 & 2)")
     st.caption(
-        "Seleção representativa baseada nos Volumes 1 e 2 (Seigensha / anos 1930), com tradução digital "
-        "aproximada para tela e análise matemática + Feng Shui aplicada a interiores e exteriores."
+        "Curadoria baseada nos Volumes 1 e 2 (Seigensha / anos 1930) com tradução digital "
+        "aproximada e leitura OKLCH + Feng Shui para interiores e jardins."
     )
 
-    # Filtros
-    wf1, wf2, wf3, wf4 = st.columns(4)
-    with wf1:
-        f_vol = st.selectbox("Volume", ["Todos", "Vol. 1", "Vol. 2"])
-    with wf2:
-        f_amb = st.selectbox("Aplicação", ["Todos", "Interiores", "Exteriores / Jardins", "Ambos (Interiores & Jardins)"])
-    with wf3:
-        f_est = st.selectbox("Estação / Clima", ["Todas", "Primavera", "Verão", "Outono", "Inverno"])
-    with wf4:
-        f_el = st.selectbox("Elemento Feng Shui Presente", ["Todos"] + WU_XING_ORDER)
+    with st.expander("🔎 Filtrar Paletas de Sanzo Wada", expanded=False):
+        wf1, wf2 = st.columns(2)
+        with wf1:
+            f_vol = st.selectbox("Volume", ["Todos", "Vol. 1", "Vol. 2"])
+            f_est = st.selectbox("Estação", ["Todas", "Primavera", "Verão", "Outono", "Inverno"])
+        with wf2:
+            f_amb = st.selectbox(
+                "Aplicação",
+                ["Todos", "Interiores", "Exteriores / Jardins", "Ambos (Interiores & Jardins)"],
+            )
+            f_el = st.selectbox("Elemento Feng Shui", ["Todos"] + WU_XING_ORDER)
 
     filtered_wada = []
     for p in SANZO_WADA_PALETTES:
@@ -1590,14 +1727,14 @@ with tab_wada:
         filtered_wada.append(p)
 
     if not filtered_wada:
-        st.warning("Nenhuma paleta corresponde aos filtros selecionados. Ajuste os filtros acima.")
+        st.warning("Nenhuma paleta corresponde aos filtros. Ajuste as opções acima.")
     else:
         wada_labels = [
-            f"[{p['id']}] {p['nome']} ({len(p['cores'])} cores • {p['volume']} • {p['estacao']})"
+            f"[{p['id']}] {p['nome']} ({len(p['cores'])} cores • {p['volume']})"
             for p in filtered_wada
         ]
         chosen_idx = st.selectbox(
-            f"Escolha uma combinação ({len(filtered_wada)} disponíveis)",
+            f"Combinação ({len(filtered_wada)} disponíveis)",
             range(len(filtered_wada)),
             format_func=lambda i: wada_labels[i],
         )
@@ -1609,124 +1746,113 @@ with tab_wada:
         st.markdown(
             f"### {wada['nome']}  \n"
             f"**Original:** {wada['en_name']} • *{wada['jp_name']}*  \n"
-            f"**Referência:** {wada['volume']} (`{wada['id']}`) | **Estação:** {wada['estacao']} | **Vocação:** {wada['ambiente']}"
+            f"**Ref.:** {wada['volume']} (`{wada['id']}`) | **Estação:** {wada['estacao']} | **Vocação:** {wada['ambiente']}"
         )
 
         render_palette_cards(wada_items, kelvin_val)
-        st.markdown("")
 
-        wc1, wc2 = st.columns([1.05, 1.65])
+        wc1, wc2 = st.columns([1, 1.5])
         with wc1:
-            st.markdown("##### Mapa Perceptual (OKLCH)")
+            st.markdown("##### Mapa OKLCH")
             st.markdown(render_oklch_wheel_svg(wada_hexes), unsafe_allow_html=True)
         with wc2:
-            st.markdown("##### Simulação Arquitetônica & Paisagística")
+            st.markdown("##### Simulação no Ambiente")
             st.markdown(render_scene_preview_svg(wada_hexes, project_mode, kelvin_val), unsafe_allow_html=True)
-
             st.info(
-                f"**🏠 Aplicação em Interiores:** {wada['aplicacao_interior']}  \n\n"
-                f"**🌿 Aplicação em Exteriores / Jardins:** {wada['aplicacao_exterior']}"
+                f"**🏠 Interiores:** {wada['aplicacao_interior']}  \n\n"
+                f"**🌿 Exteriores / Jardins:** {wada['aplicacao_exterior']}"
             )
 
-        # Leitura matemática & Feng Shui da combinação de Wada
-        st.markdown("##### Análise Cruzada: Matemática + Feng Shui desta paleta de Sanzo Wada")
         wm1, wm2, wm3 = st.columns(3)
         wm1.metric("LRV Médio", f"{wada_wx['avg_lrv']}%")
-        wm2.metric("Elementos Ativos", ", ".join(wada_wx["present"]))
-        wm3.metric("Polaridade", "Yang" if wada_wx["avg_lrv"] > 55 else ("Yin" if wada_wx["avg_lrv"] < 25 else "Equilibrado"))
+        wm2.metric("Elementos", ", ".join(wada_wx["present"]))
+        wm3.metric(
+            "Polaridade",
+            "Yang" if wada_wx["avg_lrv"] > 55 else ("Yin" if wada_wx["avg_lrv"] < 25 else "Equilibrado"),
+        )
 
         if wada_wx["mediators"]:
             for med in wada_wx["mediators"]:
                 st.warning(med)
         else:
             st.success(
-                f"Combinação harmoniosa no ciclo Wu Xing ({wada_wx['yin_yang']}). "
-                f"Relações de nutrição: {', '.join(wada_wx['sheng_pairs']) or 'estabilidade elementar'}."
+                f"Harmonia no ciclo Wu Xing ({wada_wx['yin_yang']}). "
+                f"Nutrição ativa: {', '.join(wada_wx['sheng_pairs']) or 'estabilidade elementar'}."
             )
 
         render_material_recommendations(wada_wx["present"], project_mode)
 
-        # Galeria visual rápida de todas as paletas filtradas
-        with st.expander("🖼️ Visualizar catálogo compacto das paletas filtradas"):
+        with st.expander("🖼️ Catálogo visual rápido das paletas filtradas", expanded=False):
             for p in filtered_wada:
                 swatches_html = "".join(
-                    f'<span style="display:inline-block; width:38px; height:22px; background:{c["hex"]}; '
-                    f'border-radius:4px; margin-right:4px; border:1px solid rgba(0,0,0,0.15);" title="{c["nome"]} ({c["hex"]})"></span>'
+                    f'<span style="display:inline-block; width:30px; height:20px; background:{c["hex"]}; '
+                    f'border-radius:4px; margin-right:3px; border:1px solid rgba(0,0,0,0.15);" title="{c["nome"]}"></span>'
                     for c in p["cores"]
                 )
                 st.markdown(
-                    f"<div style='display:flex; align-items:center; gap:12px; margin-bottom:8px;'>"
+                    f"<div style='display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;'>"
                     f"<div>{swatches_html}</div>"
-                    f"<div style='font-size:13px;'><b>{p['id']}</b> — {p['nome']} "
-                    f"<span style='color:#666;'>({p['volume']} • {p['ambiente']})</span></div>"
+                    f"<div style='font-size:12.5px;'><b>{p['id']}</b> — {p['nome']} "
+                    f"<span style='opacity:0.7;'>({p['volume']})</span></div>"
                     f"</div>",
                     unsafe_allow_html=True,
                 )
 
         st.download_button(
-            f"📄 Baixar Memorial Sanzo Wada ({wada['id']}) (.md)",
+            f"📄 Baixar Memorial {wada['id']} (.md)",
             data=build_export_markdown(f"Sanzo Wada {wada['id']} — {wada['nome']}", wada_items, project_mode, kelvin_val),
             file_name=f"sanzo_wada_{wada['id'].lower()}.md",
             mime="text/markdown",
+            use_container_width=True,
         )
 
 # =============================================================================
 # ABA 4: FUNDAMENTOS MATEMÁTICOS & GUIA DE PROJETO
 # =============================================================================
 with tab_theory:
-    st.subheader("A Matemática por trás da Harmonia de Cores em Arquitetura e Paisagismo")
+    st.subheader("Equações e Fundamentos de Projeto")
 
     st.markdown(
         r"""
         ### 1. Por que usar OKLCH em vez de HSL/RGB?
-        No espaço tradicional **HSL**, um amarelo e um azul com o mesmo valor numérico de "luminosidade" ($L = 50\%$)
-        têm brilhos completamente diferentes ao olho humano. O espaço **OKLCH** (Björn Ottosson, 2020) organiza a cor por
-        **percepção humana uniforme**:
-        - **$L \in [0, 1]$ (Luminosidade Perceptual):** controla claro/escuro de forma real.
-        - **$C \ge 0$ (Croma):** mede a pureza/intensidade cromática.
-        - **$H \in [0^\circ, 360^\circ)$ (Matiz):** ângulo no círculo cromático perceptual.
+        No espaço **HSL**, um amarelo e um azul com o mesmo valor de luminosidade ($L = 50\%$) apresentam brilhos muito
+        diferentes ao olho humano. O espaço **OKLCH** (Björn Ottosson, 2020) corrige isso por percepção uniforme:
+        - **$L \in [0, 1]$ (Luminosidade Perceptual):** claro/escuro real.
+        - **$C \ge 0$ (Croma):** pureza cromática.
+        - **$H \in [0^\circ, 360^\circ)$ (Matiz):** ângulo no círculo perceptual.
 
-        As harmonias geométricas são rotações angulares exatas $H_k = (H_0 + \Delta\theta_k) \bmod 360^\circ$, incluindo o
-        **Ângulo Áureo da natureza** ($\varphi \approx 137{,}5077^\circ$), responsável pela distribuição harmônica de folhas e pétalas.
+        As harmonias usam rotações exatas $H_k = (H_0 + \Delta\theta_k) \bmod 360^\circ$, incluindo o
+        **Ângulo Áureo** ($\varphi \approx 137{,}5077^\circ$) da filotaxia vegetal.
 
         ---
 
-        ### 2. LRV (Light Reflectance Value) — Conforto Luminoso e Térmico
-        A partir do sRGB linearizado ($R_{lin}, G_{lin}, B_{lin}$), calcula-se a luminância relativa $Y$:
+        ### 2. LRV (Light Reflectance Value)
+        Calculado a partir do sRGB linearizado ($R_{lin}, G_{lin}, B_{lin}$):
         $$Y = 0{,}2126\,R_{lin} + 0{,}7152\,G_{lin} + 0{,}0722\,B_{lin}, \qquad \text{LRV} = 100 \cdot Y$$
-        - **Interiores:** cores com LRV entre **55% e 75%** em paredes e **> 80%** no teto maximizam a luz natural e reduzem consumo elétrico.
-        - **Exteriores / Fachadas:** superfícies expostas ao sol com LRV muito baixo (< 30%) absorvem grande carga térmica e aceleram fissuras e desbotamento.
+        - **Interiores:** paredes entre **55% e 75%** e tetos **acima de 80%** aproveitam melhor a luz natural.
+        - **Fachadas:** valores **abaixo de 30%** em paredes expostas ao sol elevam a carga térmica do revestimento.
 
         ---
 
         ### 3. Distância Perceptual CIEDE2000 ($\Delta E_{00}$)
-        Mede o quão distantes duas cores realmente parecem no espaço **CIELAB**, corrigindo distorções do olho humano em azuis e neutros:
-        - $\Delta E_{00} < 2$: diferença quase imperceptível.
-        - $2 \le \Delta E_{00} \le 10$: excelente para **nuances monocromáticas** (ex.: parede + rodapé + marcenaria suave).
-        - $12 \le \Delta E_{00} \le 35$: **contraste equilibrado** para mobiliário e revestimentos.
-        - $\Delta E_{00} > 40$: **destaque forte** (pontos focais, esquadrias escuras sobre paredes claras).
+        Mede a diferença visual real entre duas cores no espaço **CIELAB**:
+        - $\Delta E_{00}$ abaixo de 2: diferença quase imperceptível.
+        - Entre 2 e 10: nuances monocromáticas suaves.
+        - Entre 12 e 35: contraste equilibrado entre superfícies e mobiliário.
+        - Acima de 40: contraste de destaque (esquadrias, pontos focais).
 
         ---
 
-        ### 4. Lei de Proporção de Áreas de Goethe & Regra 60-30-10
-        Goethe observou que cores mais claras ou saturadas têm maior "peso óptico" e precisam de **menor área** para equilibrar cores profundas ou suaves:
+        ### 4. Proporção de Áreas de Goethe & 60-30-10
+        Cores mais claras ou saturadas possuem maior peso óptico e exigem **áreas proporcionais menores**:
         $$A_i \propto \frac{1}{\text{Peso Luminoso-Cromático}_i}$$
-        Em arquitetura, isso dialoga diretamente com a regra **60-30-10** (60% envoltória/base, 30% piso/mobiliário/vegetação estrutural, 10% acentos/flores/objetos).
 
         ---
 
-        ### 5. Ciclo Matemático dos 5 Elementos (Wu Xing)
-        Os 5 elementos formam um grafo cíclico de ordem 5 ($\mathbb{Z}_5$: Madeira=0, Fogo=1, Terra=2, Metal=3, Água=4):
-        - **Ciclo de Geração (*Sheng*):** $i \to (i + 1) \bmod 5$ — transições orgânicas e nutritivas.
-        - **Ciclo de Controle (*Ke*):** $i \to (i + 2) \bmod 5$ — cria contraste estrutural; quando gera tensão excessiva, adiciona-se o elemento ponte $(i + 1) \bmod 5$.
-        - **Ciclo de Redução (*Xie*):** $i \to (i - 1) \bmod 5$ — suaviza excessos (ideal para quartos e áreas de relaxamento).
-
-        ---
-
-        ### 6. Como Sanzo Wada complementa a matemática
-        Enquanto o modelo OKLCH calcula ângulos exatos, as paletas de **Sanzo Wada** oferecem combinações empíricas consagradas
-        que quebram a simetria rígida — geralmente unindo **um tom terroso/mineral suave** a **um acento saturado preciso**.
-        Ao passar as paletas de Wada pelo motor OKLCH + Wu Xing deste aplicativo, você traduz a sensibilidade japonesa diretamente
-        em especificações práticas de **madeira, pedra, cerâmica, metais, iluminação e paisagismo**.
+        ### 5. Grafo Cíclico dos 5 Elementos (Wu Xing)
+        Em $\mathbb{Z}_5$ (Madeira=0, Fogo=1, Terra=2, Metal=3, Água=4):
+        - **Geração (*Sheng*):** $i \to (i + 1) \bmod 5$
+        - **Controle (*Ke*):** $i \to (i + 2) \bmod 5$ (mediado pelo elemento ponte $(i + 1) \bmod 5$)
+        - **Redução (*Xie*):** $i \to (i - 1) \bmod 5$
         """
     )
