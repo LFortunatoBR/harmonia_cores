@@ -15,113 +15,108 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
+
+def clean_html(html_str: str) -> str:
+    """Remove indentação e linhas vazias para impedir que o Markdown converta HTML em bloco de código."""
+    return "\n".join(line.strip() for line in html_str.splitlines() if line.strip())
+
+
 # =============================================================================
 # CSS RESPONSIVO (CELULAR + DESKTOP)
 # =============================================================================
 st.markdown(
-    """
-    <style>
-      /* Reduz margens desperdiçadas e melhora leitura em telas estreitas */
-      .block-container {
-        padding-top: 1.1rem;
-        padding-bottom: 2.5rem;
-        padding-left: 1rem;
-        padding-right: 1rem;
-        max-width: 1180px;
-      }
-
-      /* Oculta sidebar vazia para manter interface limpa no celular */
-      [data-testid="stSidebar"], [data-testid="collapsedControl"] {
-        display: none !important;
-      }
-
-      /* Abas com rolagem horizontal suave no mobile */
-      .stTabs [data-baseweb="tab-list"] {
-        gap: 6px;
-        overflow-x: auto;
-        flex-wrap: nowrap;
-        scrollbar-width: none;
-        padding-bottom: 4px;
-      }
-      .stTabs [data-baseweb="tab-list"]::-webkit-scrollbar {
-        display: none;
-      }
-      .stTabs [data-baseweb="tab"] {
-        white-space: nowrap;
-        padding: 8px 14px;
-        border-radius: 10px;
-        font-size: 0.92rem;
-      }
-
-      /* Botões confortáveis para toque no celular */
-      .stButton > button, .stDownloadButton > button {
-        min-height: 44px;
-        border-radius: 10px;
-        font-weight: 600;
-      }
-
-      /* Grade responsiva para cartões da paleta (2 colunas no celular, linha cheia no desktop) */
-      .palette-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(152px, 1fr));
-        gap: 10px;
-        margin: 0.6rem 0 1rem 0;
-      }
-      .swatch-card {
-        border-radius: 12px;
-        overflow: hidden;
-        border: 1px solid rgba(128, 128, 128, 0.22);
-        background: rgba(128, 128, 128, 0.04);
-        display: flex;
-        flex-direction: column;
-      }
-      .swatch-top {
-        padding: 12px 10px;
-        min-height: 98px;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-      }
-      .swatch-meta {
-        padding: 8px 10px;
-        font-size: 11.5px;
-        line-height: 1.42;
-      }
-
-      /* Cartão de login centralizado */
-      .login-header {
-        text-align: center;
-        padding: 0.6rem 0 1rem 0;
-      }
-      .login-header h2 {
-        margin-bottom: 0.25rem;
-      }
-      .login-header p {
-        opacity: 0.78;
-        font-size: 0.92rem;
-        margin: 0;
-      }
-
-      /* Ajustes finos para celulares pequenos */
-      @media (max-width: 640px) {
-        h1 { font-size: 1.45rem !important; }
-        h2 { font-size: 1.22rem !important; }
-        h3 { font-size: 1.08rem !important; }
-        .palette-grid {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 8px;
-        }
-        .swatch-top {
-          min-height: 86px;
-          padding: 10px 8px;
-        }
-        .swatch-meta {
-          font-size: 11px;
-          padding: 7px 8px;
-        }
-      }
-    </style>
-    """,
+    clean_html(
+        """
+        <style>
+          .block-container {
+            padding-top: 1.1rem;
+            padding-bottom: 2.5rem;
+            padding-left: 1rem;
+            padding-right: 1rem;
+            max-width: 1180px;
+          }
+          [data-testid="stSidebar"], [data-testid="collapsedControl"] {
+            display: none !important;
+          }
+          .stTabs [data-baseweb="tab-list"] {
+            gap: 6px;
+            overflow-x: auto;
+            flex-wrap: nowrap;
+            scrollbar-width: none;
+            padding-bottom: 4px;
+          }
+          .stTabs [data-baseweb="tab-list"]::-webkit-scrollbar {
+            display: none;
+          }
+          .stTabs [data-baseweb="tab"] {
+            white-space: nowrap;
+            padding: 8px 14px;
+            border-radius: 10px;
+            font-size: 0.92rem;
+          }
+          .stButton > button, .stDownloadButton > button {
+            min-height: 44px;
+            border-radius: 10px;
+            font-weight: 600;
+          }
+          .palette-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(152px, 1fr));
+            gap: 10px;
+            margin: 0.6rem 0 1rem 0;
+          }
+          .swatch-card {
+            border-radius: 12px;
+            overflow: hidden;
+            border: 1px solid rgba(128, 128, 128, 0.22);
+            background: rgba(128, 128, 128, 0.04);
+            display: flex;
+            flex-direction: column;
+          }
+          .swatch-top {
+            padding: 12px 10px;
+            min-height: 98px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+          }
+          .swatch-meta {
+            padding: 8px 10px;
+            font-size: 11.5px;
+            line-height: 1.42;
+          }
+          .login-header {
+            text-align: center;
+            padding: 0.6rem 0 1rem 0;
+          }
+          .login-header h2 {
+            margin-bottom: 0.25rem;
+          }
+          .login-header p {
+            opacity: 0.78;
+            font-size: 0.92rem;
+            margin: 0;
+          }
+          @media (max-width: 640px) {
+            h1 { font-size: 1.45rem !important; }
+            h2 { font-size: 1.22rem !important; }
+            h3 { font-size: 1.08rem !important; }
+            .palette-grid {
+              grid-template-columns: repeat(2, minmax(0, 1fr));
+              gap: 8px;
+            }
+            .swatch-top {
+              min-height: 86px;
+              padding: 10px 8px;
+            }
+            .swatch-meta {
+              font-size: 11px;
+              padding: 7px 8px;
+            }
+          }
+        </style>
+        """
+    ),
     unsafe_allow_html=True,
 )
 
@@ -160,13 +155,15 @@ def require_login() -> bool:
     _, center_col, _ = st.columns([0.5, 2.2, 0.5])
     with center_col:
         st.markdown(
-            """
-            <div class="login-header">
-              <div style="font-size:2.4rem;">🎨</div>
-              <h2>Harmonia Cromática & Feng Shui</h2>
-              <p>Acesso restrito — informe a senha configurada no Streamlit Secrets</p>
-            </div>
-            """,
+            clean_html(
+                """
+                <div class="login-header">
+                  <div style="font-size:2.4rem;">🎨</div>
+                  <h2>Harmonia Cromática &amp; Feng Shui</h2>
+                  <p>Acesso restrito — informe a senha configurada no Streamlit Secrets</p>
+                </div>
+                """
+            ),
             unsafe_allow_html=True,
         )
 
@@ -174,7 +171,7 @@ def require_login() -> bool:
             st.error(
                 "Nenhuma senha foi encontrada em `st.secrets`.\n\n"
                 "No painel do Streamlit Cloud (**Settings → Secrets**), adicione por exemplo:\n"
-                "```toml\napp_password = \"sua_senha_aqui\"\n```"
+                '```toml\napp_password = "sua_senha_aqui"\n```'
             )
             return False
 
@@ -1198,19 +1195,21 @@ def render_oklch_wheel_svg(hex_colors: List[str], size: int = 290) -> str:
             f'stroke="#222" stroke-width="1.5" stroke-linejoin="round"/>'
         )
 
-    return f"""
-    <div style="display:flex; justify-content:center;">
-      <svg viewBox="0 0 {size} {size}" xmlns="http://www.w3.org/2000/svg"
-           style="width:100%; max-width:300px; height:auto; background:#FAFAFA; border-radius:14px; border:1px solid #E5E7EB;">
-        {''.join(segments)}
-        <circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r_inner:.1f}" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="1"/>
-        <text x="{cx:.1f}" y="{cy - 4:.1f}" text-anchor="middle" font-size="11" fill="#555" font-weight="600">OKLCH</text>
-        <text x="{cx:.1f}" y="{cy + 11:.1f}" text-anchor="middle" font-size="9" fill="#888">Perceptual</text>
-        {poly}
-        {''.join(markers)}
-      </svg>
-    </div>
-    """
+    return clean_html(
+        f"""
+        <div style="display:flex; justify-content:center;">
+          <svg viewBox="0 0 {size} {size}" xmlns="http://www.w3.org/2000/svg"
+               style="width:100%; max-width:300px; height:auto; background:#FAFAFA; border-radius:14px; border:1px solid #E5E7EB;">
+            {''.join(segments)}
+            <circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r_inner:.1f}" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="1"/>
+            <text x="{cx:.1f}" y="{cy - 4:.1f}" text-anchor="middle" font-size="11" fill="#555" font-weight="600">OKLCH</text>
+            <text x="{cx:.1f}" y="{cy + 11:.1f}" text-anchor="middle" font-size="9" fill="#888">Perceptual</text>
+            {poly}
+            {''.join(markers)}
+          </svg>
+        </div>
+        """
+    )
 
 
 def render_wuxing_pentagram_svg(counts: Dict[str, int], size: int = 300) -> str:
@@ -1266,18 +1265,20 @@ def render_wuxing_pentagram_svg(counts: Dict[str, int], size: int = 300) -> str:
             f'</g>'
         )
 
-    return f"""
-    <div style="display:flex; justify-content:center;">
-      <svg viewBox="0 0 {size} {size}" xmlns="http://www.w3.org/2000/svg"
-           style="width:100%; max-width:300px; height:auto; background:#FAFAFA; border-radius:14px; border:1px solid #E5E7EB;">
-        {''.join(ke_lines)}
-        {''.join(sheng_lines)}
-        {''.join(nodes)}
-        <text x="12" y="{size - 10}" font-size="9.5" fill="#2E7D5B" font-weight="600">━━ Geração (Sheng)</text>
-        <text x="{size - 115}" y="{size - 10}" font-size="9.5" fill="#C85A46" font-weight="600">┄┄ Controle (Ke)</text>
-      </svg>
-    </div>
-    """
+    return clean_html(
+        f"""
+        <div style="display:flex; justify-content:center;">
+          <svg viewBox="0 0 {size} {size}" xmlns="http://www.w3.org/2000/svg"
+               style="width:100%; max-width:300px; height:auto; background:#FAFAFA; border-radius:14px; border:1px solid #E5E7EB;">
+            {''.join(ke_lines)}
+            {''.join(sheng_lines)}
+            {''.join(nodes)}
+            <text x="12" y="{size - 10}" font-size="9.5" fill="#2E7D5B" font-weight="600">━━ Geração (Sheng)</text>
+            <text x="{size - 115}" y="{size - 10}" font-size="9.5" fill="#C85A46" font-weight="600">┄┄ Controle (Ke)</text>
+          </svg>
+        </div>
+        """
+    )
 
 
 def render_scene_preview_svg(hex_colors: List[str], mode: str, kelvin: int) -> str:
@@ -1289,7 +1290,7 @@ def render_scene_preview_svg(hex_colors: List[str], mode: str, kelvin: int) -> s
     c_ext = sim[3] if len(sim) > 3 else c_dom
 
     if mode == "Interior":
-        return f"""
+        svg = f"""
         <svg viewBox="0 0 520 220" xmlns="http://www.w3.org/2000/svg"
              style="width:100%; height:auto; border-radius:14px; border:1px solid #E5E7EB; display:block;">
           <rect x="0" y="0" width="520" height="150" fill="{c_dom}"/>
@@ -1313,7 +1314,7 @@ def render_scene_preview_svg(hex_colors: List[str], mode: str, kelvin: int) -> s
         </svg>
         """
     else:
-        return f"""
+        svg = f"""
         <svg viewBox="0 0 520 220" xmlns="http://www.w3.org/2000/svg"
              style="width:100%; height:auto; border-radius:14px; border:1px solid #E5E7EB; display:block;">
           <rect x="0" y="0" width="520" height="125" fill="#DCEAF2"/>
@@ -1332,10 +1333,11 @@ def render_scene_preview_svg(hex_colors: List[str], mode: str, kelvin: int) -> s
           <circle cx="366" cy="158" r="14" fill="{c_acc}"/>
           <circle cx="384" cy="166" r="10" fill="{c_acc}" opacity="0.85"/>
           <text x="14" y="206" font-size="11" font-weight="600" fill="{ideal_text_color(c_sec)}">
-            Simulação Exterior & Jardim • Luz Natural {kelvin}K
+            Simulação Exterior &amp; Jardim • Luz Natural {kelvin}K
           </text>
         </svg>
         """
+    return clean_html(svg)
 
 
 def render_palette_cards(palette_items: List[Dict], kelvin: int):
@@ -1374,7 +1376,8 @@ def render_palette_cards(palette_items: List[Dict], kelvin: int):
             """
         )
 
-    st.markdown(f'<div class="palette-grid">{"".join(cards_html)}</div>', unsafe_allow_html=True)
+    full_html = clean_html(f'<div class="palette-grid">{"".join(cards_html)}</div>')
+    st.markdown(full_html, unsafe_allow_html=True)
 
 
 def render_material_recommendations(elements: List[str], mode: str):
@@ -1389,7 +1392,6 @@ def render_material_recommendations(elements: List[str], mode: str):
     st.markdown(f"#### 🧱 Materiais Naturais — **{titulo_modo}**")
     for idx, el in enumerate(unique_els):
         info = WU_XING_DATA[el]
-        # No celular, deixa o primeiro expandido e os demais recolhidos para evitar rolagem excessiva
         with st.expander(f"{info['emoji']} {el} — {info['hanzi']} | {info['energia']}", expanded=(idx == 0)):
             st.markdown("**Materiais recomendados:**")
             for m in info[key_mat]:
@@ -1420,9 +1422,9 @@ def build_export_markdown(title: str, palette_items: List[Dict], mode: str, kelv
         cmyk = rgb_to_cmyk(rgb)
         L, C, H = rgb_to_oklch(rgb)
         el = classify_color_wuxing(hx)
-        name = item.get("nome") or item.get("role", f"Cor {i+1}")
+        name = item.get("nome") or item.get("role", f"Cor {i + 1}")
         lines.append(
-            f"| {i+1} | {name} | `{hx}` | {rgb} | {cmyk} | ({L:.2f}, {C:.3f}, {H:.0f}°) | "
+            f"| {i + 1} | {name} | `{hx}` | {rgb} | {cmyk} | ({L:.2f}, {C:.3f}, {H:.0f}°) | "
             f"{lrv_percent(rgb):.1f}% | {goethe[i]}% | {el} |"
         )
 
@@ -1783,20 +1785,21 @@ with tab_wada:
         render_material_recommendations(wada_wx["present"], project_mode)
 
         with st.expander("🖼️ Catálogo visual rápido das paletas filtradas", expanded=False):
+            catalog_rows = []
             for p in filtered_wada:
                 swatches_html = "".join(
                     f'<span style="display:inline-block; width:30px; height:20px; background:{c["hex"]}; '
                     f'border-radius:4px; margin-right:3px; border:1px solid rgba(0,0,0,0.15);" title="{c["nome"]}"></span>'
                     for c in p["cores"]
                 )
-                st.markdown(
-                    f"<div style='display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;'>"
-                    f"<div>{swatches_html}</div>"
-                    f"<div style='font-size:12.5px;'><b>{p['id']}</b> — {p['nome']} "
-                    f"<span style='opacity:0.7;'>({p['volume']})</span></div>"
-                    f"</div>",
-                    unsafe_allow_html=True,
+                catalog_rows.append(
+                    f'<div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">'
+                    f'<div>{swatches_html}</div>'
+                    f'<div style="font-size:12.5px;"><b>{p["id"]}</b> — {p["nome"]} '
+                    f'<span style="opacity:0.7;">({p["volume"]})</span></div>'
+                    f'</div>'
                 )
+            st.markdown(clean_html("".join(catalog_rows)), unsafe_allow_html=True)
 
         st.download_button(
             f"📄 Baixar Memorial {wada['id']} (.md)",
