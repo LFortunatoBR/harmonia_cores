@@ -1,9 +1,31 @@
 import hmac
+import io
 import json
 import math
+import re
 from typing import Dict, List, Optional, Tuple
 
 import streamlit as st
+
+try:
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_CENTER, TA_LEFT
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.platypus import (
+        Flowable,
+        KeepTogether,
+        Paragraph,
+        SimpleDocTemplate,
+        Spacer,
+        Table,
+        TableStyle,
+    )
+
+    REPORTLAB_AVAILABLE = True
+except ImportError:
+    REPORTLAB_AVAILABLE = False
 
 # =============================================================================
 # CONFIGURAÇÃO DA PÁGINA (MOBILE-FIRST)
@@ -85,6 +107,85 @@ st.markdown(
             font-size: 11.5px;
             line-height: 1.42;
           }
+          .val-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 10px;
+            margin: 0.5rem 0 1rem 0;
+          }
+          .val-card {
+            border-radius: 12px;
+            padding: 12px 13px;
+            border: 1px solid rgba(128, 128, 128, 0.24);
+            background: rgba(128, 128, 128, 0.05);
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+          }
+          .val-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+          }
+          .val-title {
+            font-size: 12.5px;
+            font-weight: 700;
+            opacity: 0.85;
+          }
+          .val-badge {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 2px 9px;
+            border-radius: 999px;
+            letter-spacing: 0.2px;
+          }
+          .val-value {
+            font-size: 1.42rem;
+            font-weight: 800;
+            line-height: 1.2;
+            margin-top: 2px;
+          }
+          .val-range {
+            font-size: 12px;
+            font-weight: 700;
+            opacity: 0.92;
+          }
+          .val-desc {
+            font-size: 11.8px;
+            line-height: 1.42;
+            opacity: 0.88;
+          }
+          .missing-box {
+            border-radius: 12px;
+            padding: 13px 15px;
+            margin: 0.65rem 0 0.95rem 0;
+            border: 1px solid rgba(217, 119, 6, 0.42);
+            border-left: 5px solid #D97706;
+            background: rgba(217, 119, 6, 0.10);
+          }
+          .missing-title {
+            font-size: 13.5px;
+            font-weight: 700;
+            margin-bottom: 4px;
+          }
+          .missing-sub {
+            font-size: 12.2px;
+            opacity: 0.9;
+            margin-bottom: 8px;
+            line-height: 1.4;
+          }
+          .missing-list {
+            margin: 0 0 8px 0;
+            padding-left: 18px;
+            font-size: 12.3px;
+            line-height: 1.48;
+          }
+          .missing-meta {
+            font-size: 11.5px;
+            opacity: 0.85;
+            line-height: 1.4;
+          }
           .login-header {
             text-align: center;
             padding: 0.6rem 0 1rem 0;
@@ -96,6 +197,11 @@ st.markdown(
             opacity: 0.78;
             font-size: 0.92rem;
             margin: 0;
+          }
+          @media (max-width: 780px) {
+            .val-grid {
+              grid-template-columns: 1fr;
+            }
           }
           @media (max-width: 640px) {
             h1 { font-size: 1.45rem !important; }
@@ -262,6 +368,17 @@ def wcag_contrast(rgb1: Tuple[int, int, int], rgb2: Tuple[int, int, int]) -> flo
     l2 = relative_luminance(rgb2)
     hi, lo = max(l1, l2), min(l1, l2)
     return (hi + 0.05) / (lo + 0.05)
+
+
+def max_palette_wcag(hex_colors: List[str]) -> float:
+    if len(hex_colors) < 2:
+        return 1.0
+    rgbs = [hex_to_rgb(h) for h in hex_colors]
+    return max(
+        wcag_contrast(a, b)
+        for i, a in enumerate(rgbs)
+        for b in rgbs[i + 1 :]
+    )
 
 
 def ideal_text_color(bg_hex: str) -> str:
@@ -590,6 +707,7 @@ WU_XING_ORDER = ["Madeira", "Fogo", "Terra", "Metal", "Água"]
 WU_XING_DATA = {
     "Madeira": {
         "hanzi": "木 (Mù)",
+        "pinyin": "Mu",
         "emoji": "🌿",
         "swatch": "#4F7752",
         "energia": "Crescimento, vitalidade, expansão, flexibilidade e criatividade.",
@@ -613,6 +731,7 @@ WU_XING_DATA = {
     },
     "Fogo": {
         "hanzi": "火 (Huǒ)",
+        "pinyin": "Huo",
         "emoji": "🔥",
         "swatch": "#B8513A",
         "energia": "Calor, entusiasmo, acolhimento social, clareza e transformação.",
@@ -636,6 +755,7 @@ WU_XING_DATA = {
     },
     "Terra": {
         "hanzi": "土 (Tǔ)",
+        "pinyin": "Tu",
         "emoji": "🪨",
         "swatch": "#C6A87C",
         "energia": "Estabilidade, nutrição, aterramento, conforto e permanência.",
@@ -659,6 +779,7 @@ WU_XING_DATA = {
     },
     "Metal": {
         "hanzi": "金 (Jīn)",
+        "pinyin": "Jin",
         "emoji": "⚙️",
         "swatch": "#B8BEC4",
         "energia": "Precisão, clareza mental, organização, foco e sofisticação.",
@@ -682,6 +803,7 @@ WU_XING_DATA = {
     },
     "Água": {
         "hanzi": "水 (Shuǐ)",
+        "pinyin": "Shui",
         "emoji": "💧",
         "swatch": "#284B63",
         "energia": "Profundidade, calma, introspecção, fluidez e renovação.",
@@ -755,6 +877,7 @@ def analyze_wuxing_balance(hex_colors: List[str]) -> Dict:
         lum_sum += relative_luminance(hex_to_rgb(hx))
 
     present = [el for el in WU_XING_ORDER if counts[el] > 0]
+    missing = [el for el in WU_XING_ORDER if counts[el] == 0]
     sheng_pairs = []
     ke_pairs = []
 
@@ -776,19 +899,55 @@ def analyze_wuxing_balance(hex_colors: List[str]) -> Dict:
     else:
         yin_yang_status = "Equilíbrio Yin / Yang (confortável para permanência prolongada)"
 
+    # Elementos mediadores estruturados (exibe materiais faltantes logo abaixo do alerta)
     mediators = []
     for i, e1 in enumerate(WU_XING_ORDER):
         e_ctrl = WU_XING_ORDER[(i + 2) % 5]
         e_bridge = WU_XING_ORDER[(i + 1) % 5]
         if counts[e1] > 0 and counts[e_ctrl] > 0 and counts[e_bridge] == 0:
             mediators.append(
-                f"Há tensão {e1} ⊣ {e_ctrl}: introduza **{e_bridge}** (como ponte natural) em detalhes ou materiais."
+                {
+                    "type": "ponte",
+                    "from": e1,
+                    "to": e_ctrl,
+                    "element": e_bridge,
+                    "headline": f"Há tensão {e1} ⊣ {e_ctrl}: introduza {e_bridge} (como ponte natural) em detalhes ou materiais.",
+                    "why": f"No ciclo Wu Xing, {e1} gera {e_bridge} e {e_bridge} nutre {e_ctrl}, transformando o atrito em fluxo harmônico.",
+                }
             )
+
+    # Caso a paleta tenha apenas 1 elemento (1/5), sugere elementos complementares do ciclo Sheng
+    if len(present) == 1:
+        only_el = present[0]
+        idx = WU_XING_ORDER.index(only_el)
+        el_mother = WU_XING_ORDER[(idx - 1) % 5]
+        el_child = WU_XING_ORDER[(idx + 1) % 5]
+        mediators.append(
+            {
+                "type": "complemento",
+                "from": only_el,
+                "to": el_child,
+                "element": el_child,
+                "headline": f"Paleta concentrada apenas em {only_el} (1/5): introduza {el_child} em materiais físicos para gerar movimento.",
+                "why": f"{only_el} nutre {el_child} (ciclo Sheng), evitando monotonia sem perder a unidade cromática.",
+            }
+        )
+        mediators.append(
+            {
+                "type": "complemento",
+                "from": el_mother,
+                "to": only_el,
+                "element": el_mother,
+                "headline": f"Apoio opcional para paleta 1/5: inclua toques de {el_mother} para nutrir {only_el}.",
+                "why": f"{el_mother} alimenta {only_el}, trazendo profundidade tátil ao espaço.",
+            }
+        )
 
     return {
         "counts": counts,
         "per_color": per_color,
         "present": present,
+        "missing": missing,
         "sheng_pairs": sheng_pairs,
         "ke_pairs": ke_pairs,
         "mediators": mediators,
@@ -836,6 +995,194 @@ def generate_wuxing_palette(primary_element: str, strategy: str, mode: str) -> L
         hx = oklch_to_hex(Ln, Cn, H)
         palette.append({"hex": hx, "role": f"{el} • {role}", "element": el})
     return palette
+
+
+# =============================================================================
+# 2B. MOTOR DE VALIDAÇÃO DOS 3 INDICADORES (LRV, MÁX. WCAG E WU XING)
+# =============================================================================
+
+def validate_palette_metrics(
+    hex_colors: List[str],
+    wx_analysis: Dict,
+    project_mode: str,
+    room_type: str,
+) -> Dict:
+    """
+    Avalia os 3 critérios principais com base nas faixas de referência arquitetônica
+    e no contexto selecionado (Interior / Exterior e tipo de ambiente).
+    """
+    avg_lrv = wx_analysis["avg_lrv"]
+    dom_lrv = round(lrv_percent(hex_to_rgb(hex_colors[0])), 1) if hex_colors else 0.0
+    max_wcag = round(max_palette_wcag(hex_colors), 2)
+    n_el = len(wx_analysis["present"])
+    has_tension = any(m["type"] == "ponte" for m in wx_analysis["mediators"])
+
+    # --- 1. Validação LRV Médio ---
+    if avg_lrv < 25.0:
+        lrv_band = "Abaixo de 25% — Yin intenso"
+        lrv_desc = (
+            "Ambientes muito fechados, intimistas ou cênicos (home theater, lavabo dramático, adega). "
+            "Exigem reforço de iluminação artificial."
+        )
+        lrv_status = "Atenção"
+    elif avg_lrv < 45.0:
+        lrv_band = "25% a 45% — Equilíbrio acolhedor"
+        lrv_desc = (
+            "Geralmente ideal para salas de estar, dormitórios, varandas sombreadas e jardins. "
+            "Transmite conforto e sofisticação sem ofuscar."
+        )
+        if room_type in ("Fachada Residencial", "Cozinha / Área Gourmet", "Escritório / Estúdio"):
+            lrv_status = "Atenção"
+        else:
+            lrv_status = "Ideal"
+    elif avg_lrv <= 65.0:
+        lrv_band = "45% a 65% — Luminoso e versátil"
+        lrv_desc = (
+            "Faixa mais segura para ambientes integrados, cozinhas, escritórios e fachadas ensolaradas: "
+            "aproveita bem a luz natural e reduz a absorção de calor no exterior."
+        )
+        lrv_status = "Ideal"
+    else:
+        lrv_band = "Acima de 65% — Yang elevado"
+        lrv_desc = (
+            "Ideal para espaços pequenos, com pouca janela ou fachadas sob sol forte. "
+            "Equilibre com texturas naturais (madeira, linho, pedra) para não parecer estéril."
+        )
+        lrv_status = "Ideal" if room_type == "Fachada Residencial" else "Adequado"
+
+    if project_mode == "Exterior / Jardim":
+        if dom_lrv < 45.0:
+            lrv_dom_note = (
+                f"Cor dominante com LRV {dom_lrv}% (abaixo de 45%): em fachadas sob sol forte, "
+                "prefira elevar o LRV da parede principal acima de 45% para reduzir carga térmica e dilatação."
+            )
+            if room_type == "Fachada Residencial":
+                lrv_status = "Atenção"
+        else:
+            lrv_dom_note = (
+                f"Cor dominante com LRV {dom_lrv}% (acima de 45%): bom desempenho térmico para paredes externas."
+            )
+    else:
+        lrv_dom_note = f"LRV individual da cor dominante: {dom_lrv}%."
+
+    # --- 2. Validação Máx. WCAG ---
+    if max_wcag < 2.5:
+        wcag_band = "Abaixo de 2.5:1 — Contraste muito baixo"
+        wcag_desc = (
+            "Efeito ton sur ton ou névoa monocromática. Funciona em propostas minimalistas/Wabi-Sabi, "
+            "mas exige riqueza de texturas para o ambiente não parecer chapado."
+        )
+        wcag_status = "Atenção"
+    elif max_wcag < 3.0:
+        wcag_band = "2.5:1 a 3.0:1 — Transição suave"
+        wcag_desc = (
+            "Entre o ton sur ton e o contraste repousante. Pede variação tátil de materiais "
+            "(madeira, pedra fosca, tecidos tramados) para dar profundidade."
+        )
+        wcag_status = "Adequado"
+    elif max_wcag < 4.5:
+        wcag_band = "3.0:1 a 4.5:1 — Suave e repousante"
+        wcag_desc = "Muito bom para dormitórios, spas e ambientes de relaxamento."
+        wcag_status = "Ideal" if room_type in ("Dormitório / Suíte", "Banheiro / Spa", "Jardim Zen / Mineral") else "Adequado"
+    elif max_wcag <= 7.5:
+        wcag_band = "4.5:1 a 7.5:1 — Faixa ideal geral"
+        wcag_desc = (
+            "Oferece leitura nítida de volumes e planos sem gerar fadiga visual. "
+            "Ponto de equilíbrio para a maioria dos interiores e jardins."
+        )
+        wcag_status = "Ideal"
+    elif max_wcag <= 12.0:
+        wcag_band = "7.5:1 a 12.0:1 — Marcante e contemporâneo"
+        wcag_desc = (
+            "Ótimo para esquadrias escuras ou basalto contra paredes minerais claras; "
+            "funciona melhor quando a cor mais escura ocupa áreas menores (10% a 20%)."
+        )
+        wcag_status = "Adequado" if room_type in ("Dormitório / Suíte", "Banheiro / Spa") else "Ideal"
+    elif max_wcag <= 13.0:
+        wcag_band = "12.0:1 a 13.0:1 — Contraste muito alto"
+        wcag_desc = (
+            "Próximo do limite extremo. Concentre o tom escuro em perfis ou detalhes "
+            "e suavize com luz quente (2700K–3000K)."
+        )
+        wcag_status = "Atenção"
+    else:
+        wcag_band = "Acima de 13.0:1 — Contraste extremo"
+        wcag_desc = (
+            "Próximo de preto puro no branco puro. Em grandes superfícies pode parecer duro "
+            "se não for suavizado com luz quente (2700K–3000K) ou elementos orgânicos."
+        )
+        wcag_status = "Atenção"
+
+    # --- 3. Validação Wu Xing (x / 5) ---
+    is_specific_room = room_type in ("Dormitório / Suíte", "Escritório / Estúdio", "Banheiro / Spa")
+    if n_el == 1:
+        wx_band = "1 / 5 — Foco único"
+        wx_desc = (
+            "Ambiente muito concentrado em uma única energia. Para não ficar desequilibrado, "
+            "introduza outros elementos por meio de materiais físicos (plantas, pedra, madeira, metais)."
+        )
+        wx_status = "Atenção"
+    elif n_el == 2:
+        wx_band = "2 / 5 — Unidade limpa (ambientes específicos)"
+        wx_desc = (
+            "Ótimo para quartos, escritórios e banheiros, mantendo unidade visual limpa — "
+            "especialmente quando os elementos se conectam pelo ciclo de Geração (Sheng)."
+        )
+        wx_status = "Ideal" if (is_specific_room and not has_tension) else ("Atenção" if has_tension else "Adequado")
+    elif n_el == 3:
+        wx_band = "3 / 5 — Versátil e equilibrado"
+        wx_desc = (
+            "Atende tanto ambientes específicos (quartos, escritórios, banheiros) quanto áreas sociais "
+            "e jardins, equilibrando unidade visual e dinamismo natural."
+        )
+        wx_status = "Atenção" if has_tension else "Ideal"
+    elif n_el == 4:
+        wx_band = "4 / 5 — Equilibrado para áreas sociais e jardins"
+        wx_desc = (
+            "Traz riqueza natural e dinamismo sem poluir o espaço; excelente para living, "
+            "área gourmet, varandas e paisagismo."
+        )
+        wx_status = "Atenção" if has_tension else ("Adequado" if is_specific_room else "Ideal")
+    else:
+        wx_band = "5 / 5 — Ciclo completo"
+        wx_desc = (
+            "Equilíbrio completo em teoria, mas pode carregar visualmente se todos vierem saturados. "
+            "Deixe 1 ou 2 elementos apenas em detalhes sutis (ex.: Fogo na luz quente e Madeira em plantas)."
+        )
+        wx_status = "Adequado"
+
+    if has_tension:
+        bridges = sorted({m["element"] for m in wx_analysis["mediators"] if m["type"] == "ponte"})
+        wx_desc += f" Há tensão ativa no ciclo Ke: introduza {', '.join(bridges)} como ponte natural."
+
+    return {
+        "lrv": {
+            "label": "LRV Médio",
+            "value_str": f"{avg_lrv:.1f}%",
+            "band": lrv_band,
+            "desc": lrv_desc,
+            "extra": lrv_dom_note,
+            "status": lrv_status,
+            "dom_lrv": dom_lrv,
+        },
+        "wcag": {
+            "label": "Máx. WCAG",
+            "value_str": f"{max_wcag:.1f}:1",
+            "band": wcag_band,
+            "desc": wcag_desc,
+            "extra": "",
+            "status": wcag_status,
+            "raw": max_wcag,
+        },
+        "wuxing": {
+            "label": "Wu Xing",
+            "value_str": f"{n_el} / 5",
+            "band": wx_band,
+            "desc": wx_desc,
+            "extra": f"Ativos: {', '.join(wx_analysis['present'])}",
+            "status": wx_status,
+        },
+    }
 
 
 # =============================================================================
@@ -1139,7 +1486,7 @@ SANZO_WADA_PALETTES = [
 
 
 # =============================================================================
-# 4. COMPONENTES VISUAIS RESPONSIVOS EM SVG & HTML GRID
+# 4. COMPONENTES VISUAIS RESPONSIVOS EM SVG & HTML
 # =============================================================================
 
 def render_oklch_wheel_svg(hex_colors: List[str], size: int = 290) -> str:
@@ -1380,6 +1727,112 @@ def render_palette_cards(palette_items: List[Dict], kelvin: int):
     st.markdown(full_html, unsafe_allow_html=True)
 
 
+def render_validation_panel(
+    hex_colors: List[str],
+    wx_analysis: Dict,
+    project_mode: str,
+    room_type: str,
+):
+    """Renderiza validação visual dos 3 índices (LRV Médio, Máx. WCAG e Wu Xing)."""
+    val = validate_palette_metrics(hex_colors, wx_analysis, project_mode, room_type)
+    badge_styles = {
+        "Ideal": "background:#15803D; color:#FFFFFF;",
+        "Adequado": "background:#0369A1; color:#FFFFFF;",
+        "Atenção": "background:#B45309; color:#FFFFFF;",
+    }
+
+    cards = []
+    for key in ("lrv", "wcag", "wuxing"):
+        item = val[key]
+        bstyle = badge_styles[item["status"]]
+        extra_html = (
+            f'<div class="val-desc" style="margin-top:5px; opacity:0.82;"><i>{item["extra"]}</i></div>'
+            if item["extra"]
+            else ""
+        )
+        cards.append(
+            f"""
+            <div class="val-card">
+              <div class="val-head">
+                <div class="val-title">{item['label']}</div>
+                <div class="val-badge" style="{bstyle}">{item['status']}</div>
+              </div>
+              <div class="val-value">{item['value_str']}</div>
+              <div class="val-range">{item['band']}</div>
+              <div class="val-desc">{item['desc']}</div>
+              {extra_html}
+            </div>
+            """
+        )
+
+    st.markdown("##### ✅ Validação Técnica da Paleta")
+    st.markdown(clean_html(f'<div class="val-grid">{"".join(cards)}</div>'), unsafe_allow_html=True)
+
+    with st.expander("📋 Consultar tabela completa das faixas de referência (LRV, WCAG e Wu Xing)", expanded=False):
+        st.markdown(
+            """
+            **1. LRV Médio (Índice de Refletância Luminosa)**
+            - **Abaixo de 25% (Yin intenso):** ambientes fechados, intimistas ou cênicos (home theater, lavabo, adega); exigem reforço de luz artificial.
+            - **25% a 45% (Equilíbrio acolhedor):** geralmente ideal para salas de estar, dormitórios, varandas sombreadas e jardins.
+            - **45% a 65% (Luminoso e versátil):** faixa mais segura para ambientes integrados, cozinhas, escritórios e fachadas ensolaradas.
+            - **Acima de 65% (Yang elevado):** ideal para espaços pequenos ou fachadas sob sol forte; equilibre com texturas naturais.
+            - *Fachadas ao sol:* mantenha o **LRV individual da cor dominante acima de 45%** para reduzir carga térmica e dilatação.
+
+            **2. Máx. WCAG (Contraste Máximo na Paleta)**
+            - **Abaixo de 2.5:1:** contraste muito baixo (*ton sur ton*); exige riqueza de texturas para não parecer chapado.
+            - **3.0:1 a 4.5:1:** contraste suave e repousante (dormitórios, spas, áreas de relaxamento).
+            - **4.5:1 a 7.5:1 (Faixa ideal geral):** leitura nítida de volumes e planos sem fadiga visual.
+            - **7.5:1 a 12.0:1:** contraste marcante e contemporâneo (esquadrias pretas/basalto em 10%–20% da área).
+            - **Acima de 13.0:1:** contraste extremo; suavize com luz quente (2700K–3000K) ou materiais orgânicos.
+
+            **3. Wu Xing (Elementos Presentes: x / 5)**
+            - **1 / 5:** foco único; peça outros elementos via materiais físicos (plantas, pedra, madeira, metais).
+            - **2 / 5 a 3 / 5:** ideal para ambientes específicos (quartos, escritórios, banheiros) com unidade visual limpa.
+            - **3 / 5 a 4 / 5:** faixa mais equilibrada para áreas sociais, varandas e jardins.
+            - **5 / 5:** completo em teoria; deixe 1 ou 2 elementos apenas em detalhes sutis (luz quente, vegetação) para não carregar.
+            """
+        )
+
+
+def render_missing_elements_guidance(wx_analysis: Dict, mode: str):
+    """
+    Exibe alertas de tensão (Ke) ou falta de elementos com exemplos concretos de
+    materiais naturais do elemento que deve ser introduzido.
+    """
+    mediators = wx_analysis.get("mediators", [])
+    if not mediators:
+        return
+
+    key_mat = "materiais_interior" if mode == "Interior" else "materiais_exterior"
+    titulo_modo = "Interiores" if mode == "Interior" else "Exteriores / Jardins"
+
+    for med in mediators:
+        el = med["element"]
+        info = WU_XING_DATA[el]
+        mats_li = "".join(f"<li>{m}</li>" for m in info[key_mat])
+        badge_dot = (
+            f'<span style="display:inline-block; width:12px; height:12px; border-radius:50%; '
+            f'background:{info["swatch"]}; vertical-align:middle; margin-right:6px; '
+            f'border:1px solid rgba(0,0,0,0.25);"></span>'
+        )
+        block_html = clean_html(
+            f"""
+            <div class="missing-box">
+              <div class="missing-title">⚠️ {med['headline']}</div>
+              <div class="missing-sub">{med['why']}</div>
+              <div style="font-size:12.5px; font-weight:700; margin-bottom:5px;">
+                {badge_dot}Exemplos de materiais naturais de {el} ({info['hanzi']}) para {titulo_modo}:
+              </div>
+              <ul class="missing-list">{mats_li}</ul>
+              <div class="missing-meta">
+                <b>Cores-chave:</b> {info['cores_chave']} | <b>Formas:</b> {info['formas']} | <b>Baguá:</b> {info['direcao']}
+              </div>
+            </div>
+            """
+        )
+        st.markdown(block_html, unsafe_allow_html=True)
+
+
 def render_material_recommendations(elements: List[str], mode: str):
     unique_els = []
     for e in elements:
@@ -1389,7 +1842,7 @@ def render_material_recommendations(elements: List[str], mode: str):
     key_mat = "materiais_interior" if mode == "Interior" else "materiais_exterior"
     titulo_modo = "Interiores" if mode == "Interior" else "Exteriores e Jardins"
 
-    st.markdown(f"#### 🧱 Materiais Naturais — **{titulo_modo}**")
+    st.markdown(f"#### 🧱 Materiais Naturais dos Elementos Ativos — **{titulo_modo}**")
     for idx, el in enumerate(unique_els):
         info = WU_XING_DATA[el]
         with st.expander(f"{info['emoji']} {el} — {info['hanzi']} | {info['energia']}", expanded=(idx == 0)):
@@ -1402,13 +1855,26 @@ def render_material_recommendations(elements: List[str], mode: str):
             )
 
 
-def build_export_markdown(title: str, palette_items: List[Dict], mode: str, kelvin: int) -> str:
+# =============================================================================
+# 5. EXPORTAÇÃO EM MARKDOWN & PDF EDITORIAL (REPORTLAB)
+# =============================================================================
+
+def build_export_markdown(
+    title: str,
+    palette_items: List[Dict],
+    mode: str,
+    room_type: str,
+    kelvin: int,
+    extra_notes: Optional[Dict[str, str]] = None,
+) -> str:
     hexes = [p["hex"] for p in palette_items]
     goethe = goethe_area_proportions(hexes)
     wx = analyze_wuxing_balance(hexes)
+    val = validate_palette_metrics(hexes, wx, mode, room_type)
+
     lines = [
         f"# Memorial Cromático & Feng Shui — {title}",
-        f"- **Aplicação:** {mode}",
+        f"- **Aplicação:** {mode} — {room_type}",
         f"- **Iluminação de referência:** {kelvin}K",
         f"- **Equilíbrio Yin/Yang:** {wx['yin_yang']} (LRV médio: {wx['avg_lrv']}%)",
         "",
@@ -1428,17 +1894,34 @@ def build_export_markdown(title: str, palette_items: List[Dict], mode: str, kelv
             f"{lrv_percent(rgb):.1f}% | {goethe[i]}% | {el} |"
         )
 
-    lines += ["", "## 2. Diagnóstico Feng Shui (Wu Xing)"]
+    lines += [
+        "",
+        "## 2. Validação Técnica (LRV, Máx. WCAG e Wu Xing)",
+        f"- **LRV Médio ({val['lrv']['value_str']} — {val['lrv']['status']}):** {val['lrv']['band']}. {val['lrv']['desc']} {val['lrv']['extra']}",
+        f"- **Máx. WCAG ({val['wcag']['value_str']} — {val['wcag']['status']}):** {val['wcag']['band']}. {val['wcag']['desc']}",
+        f"- **Wu Xing ({val['wuxing']['value_str']} — {val['wuxing']['status']}):** {val['wuxing']['band']}. {val['wuxing']['desc']}",
+    ]
+
+    if extra_notes:
+        lines += ["", "## 3. Diretrizes de Aplicação (Sanzo Wada)"]
+        for k, v in extra_notes.items():
+            lines.append(f"- **{k}:** {v}")
+
+    lines += ["", "## 4. Diagnóstico Feng Shui (Wu Xing)"]
     lines.append(f"- **Elementos presentes:** {', '.join(wx['present'])}")
     lines.append(f"- **Relações de Geração (Sheng):** {', '.join(wx['sheng_pairs']) or 'Nenhuma'}")
     lines.append(f"- **Relações de Controle (Ke):** {', '.join(wx['ke_pairs']) or 'Nenhuma'}")
-    if wx["mediators"]:
-        lines.append("- **Ajustes sugeridos:**")
-        for med in wx["mediators"]:
-            lines.append(f"  - {med}")
 
     key_mat = "materiais_interior" if mode == "Interior" else "materiais_exterior"
-    lines += ["", f"## 3. Materiais Naturais Sugeridos ({mode})"]
+    if wx["mediators"]:
+        lines += ["", "### Materiais Faltantes / Elementos Mediadores a Introduzir"]
+        for med in wx["mediators"]:
+            el = med["element"]
+            lines.append(f"- **{med['headline']}** ({med['why']})")
+            for m in WU_XING_DATA[el][key_mat]:
+                lines.append(f"  - {m}")
+
+    lines += ["", f"## 5. Materiais Naturais dos Elementos Ativos ({mode})"]
     for el in wx["present"]:
         lines.append(f"### {el} ({WU_XING_DATA[el]['hanzi']})")
         for m in WU_XING_DATA[el][key_mat]:
@@ -1446,8 +1929,668 @@ def build_export_markdown(title: str, palette_items: List[Dict], mode: str, kelv
     return "\n".join(lines)
 
 
+def pdf_safe_text(text: str) -> str:
+    """
+    Sanitiza texto para fontes padrão Latin-1 do ReportLab (Helvetica),
+    evitando caracteres fora de Latin-1 (emojis, hanzi, setas) e escapando XML.
+    """
+    replacements = {
+        "→": "->",
+        "⊣": "x (controla)",
+        "•": "|",
+        "—": "-",
+        "–": "-",
+        "ΔE₀₀": "Delta E00",
+        "ΔE": "Delta E",
+        "φ": "phi",
+        "≈": "~",
+        "≥": ">=",
+        "≤": "<=",
+    }
+    out = str(text)
+    for src, dst in replacements.items():
+        out = out.replace(src, dst)
+    out = out.encode("latin-1", errors="ignore").decode("latin-1")
+    out = re.sub(r"\s{2,}", " ", out).strip()
+    out = out.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return out
+
+
+if REPORTLAB_AVAILABLE:
+
+    class ProportionBarFlowable(Flowable):
+        """Barra vetorial proporcional de Goethe/60-30-10 com rótulos internos legíveis."""
+
+        def __init__(self, hex_colors: List[str], pcts: List[float], width: float, height: float = 12 * mm):
+            super().__init__()
+            self.hex_colors = hex_colors
+            self.pcts = pcts
+            self.width = width
+            self.height = height
+
+        def wrap(self, availWidth, availHeight):
+            self.width = min(self.width, availWidth)
+            return self.width, self.height
+
+        def draw(self):
+            c = self.canv
+            total = sum(self.pcts) or 100.0
+            x = 0.0
+            for hx, pct in zip(self.hex_colors, self.pcts):
+                seg_w = (pct / total) * self.width
+                c.setFillColor(colors.HexColor(hx))
+                c.setStrokeColor(colors.HexColor("#FFFFFF"))
+                c.setLineWidth(0.8)
+                c.rect(x, 0, seg_w, self.height, stroke=1, fill=1)
+                if seg_w >= 18 * mm:
+                    txt_col = ideal_text_color(hx)
+                    c.setFillColor(colors.HexColor(txt_col))
+                    c.setFont("Helvetica-Bold", 7.5)
+                    c.drawCentredString(x + seg_w / 2.0, self.height / 2.0 - 2.6, f"{pct:.1f}%")
+                x += seg_w
+            c.setStrokeColor(colors.HexColor("#D6CFC4"))
+            c.setLineWidth(0.6)
+            c.rect(0, 0, self.width, self.height, stroke=1, fill=0)
+
+    class PaletteAccentStripe(Flowable):
+        """Faixa fina decorativa usando as cores da própria paleta do projeto."""
+
+        def __init__(self, hex_colors: List[str], width: float, height: float = 3.2 * mm):
+            super().__init__()
+            self.hex_colors = hex_colors
+            self.width = width
+            self.height = height
+
+        def wrap(self, availWidth, availHeight):
+            self.width = min(self.width, availWidth)
+            return self.width, self.height
+
+        def draw(self):
+            c = self.canv
+            n = max(len(self.hex_colors), 1)
+            seg_w = self.width / n
+            for i, hx in enumerate(self.hex_colors):
+                c.setFillColor(colors.HexColor(hx))
+                c.rect(i * seg_w, 0, seg_w, self.height, stroke=0, fill=1)
+
+
+def build_export_pdf(
+    title: str,
+    subtitle: str,
+    palette_items: List[Dict],
+    mode: str,
+    room_type: str,
+    kelvin: int,
+    extra_notes: Optional[Dict[str, str]] = None,
+) -> Optional[bytes]:
+    """
+    Gera PDF editorial de apresentação de interiores/jardins com:
+    - paleta integrada à identidade visual da página,
+    - quebra de texto automática e alinhamento limpo,
+    - validação LRV / WCAG / Wu Xing,
+    - materiais faltantes (mediadores) e ativos.
+    """
+    if not REPORTLAB_AVAILABLE:
+        return None
+
+    buf = io.BytesIO()
+    page_w, page_h = A4
+    margin_x = 16 * mm
+    margin_top = 18 * mm
+    margin_bottom = 17 * mm
+    content_w = page_w - 2 * margin_x
+
+    hexes = [p["hex"] for p in palette_items]
+    sim_hexes = [apply_lighting_simulation(hx, kelvin) for hx in hexes]
+    goethe = goethe_area_proportions(hexes)
+    wx = analyze_wuxing_balance(hexes)
+    val = validate_palette_metrics(hexes, wx, mode, room_type)
+
+    # Paleta editorial base (quente, natural, apresentação de arquitetura/paisagismo)
+    col_paper = colors.HexColor("#FAF7F2")
+    col_card = colors.HexColor("#F3EEE6")
+    col_ink = colors.HexColor("#232422")
+    col_muted = colors.HexColor("#5E5C56")
+    col_line = colors.HexColor("#DDD5C9")
+
+    # Cor de destaque editorial herdada da cor mais profunda/equilibrada da paleta
+    sorted_by_l = sorted(hexes, key=lambda h: relative_luminance(hex_to_rgb(h)))
+    accent_hex = sorted_by_l[0] if sorted_by_l else "#3E5245"
+    if relative_luminance(hex_to_rgb(accent_hex)) > 0.42:
+        accent_hex = "#3B4A41"
+    col_accent = colors.HexColor(accent_hex)
+
+    st_kicker = ParagraphStyle(
+        "kicker",
+        fontName="Helvetica-Bold",
+        fontSize=7.5,
+        leading=10,
+        textColor=colors.HexColor("#EAE3D7"),
+        alignment=TA_LEFT,
+    )
+    st_title = ParagraphStyle(
+        "title",
+        fontName="Helvetica-Bold",
+        fontSize=15.5,
+        leading=19.5,
+        textColor=colors.white,
+        alignment=TA_LEFT,
+    )
+    st_sub = ParagraphStyle(
+        "sub",
+        fontName="Helvetica",
+        fontSize=9,
+        leading=12.5,
+        textColor=colors.HexColor("#F2ECE3"),
+        alignment=TA_LEFT,
+    )
+    st_h2 = ParagraphStyle(
+        "h2",
+        fontName="Helvetica-Bold",
+        fontSize=11.5,
+        leading=15,
+        textColor=col_accent,
+        spaceBefore=8,
+        spaceAfter=4,
+        alignment=TA_LEFT,
+    )
+    st_body = ParagraphStyle(
+        "body",
+        fontName="Helvetica",
+        fontSize=8.8,
+        leading=12.4,
+        textColor=col_ink,
+        alignment=TA_LEFT,
+    )
+    st_small = ParagraphStyle(
+        "small",
+        fontName="Helvetica",
+        fontSize=7.8,
+        leading=10.8,
+        textColor=col_muted,
+        alignment=TA_LEFT,
+    )
+    st_bullet = ParagraphStyle(
+        "bullet",
+        fontName="Helvetica",
+        fontSize=8.5,
+        leading=11.8,
+        textColor=col_ink,
+        leftIndent=10,
+        firstLineIndent=-7,
+        spaceAfter=2.2,
+        alignment=TA_LEFT,
+    )
+    st_tbl_hdr = ParagraphStyle(
+        "tbl_hdr",
+        fontName="Helvetica-Bold",
+        fontSize=7.6,
+        leading=9.6,
+        textColor=colors.white,
+        alignment=TA_CENTER,
+    )
+    st_tbl_cell = ParagraphStyle(
+        "tbl_cell",
+        fontName="Helvetica",
+        fontSize=7.6,
+        leading=9.8,
+        textColor=col_ink,
+        alignment=TA_CENTER,
+    )
+    st_tbl_cell_left = ParagraphStyle(
+        "tbl_cell_left",
+        fontName="Helvetica",
+        fontSize=7.6,
+        leading=9.8,
+        textColor=col_ink,
+        alignment=TA_LEFT,
+    )
+
+    def draw_page_chrome(canvas, doc_obj):
+        canvas.saveState()
+        canvas.setFillColor(col_paper)
+        canvas.rect(0, 0, page_w, page_h, stroke=0, fill=1)
+        canvas.setFillColor(colors.white)
+        canvas.rect(
+            margin_x - 4 * mm,
+            margin_bottom - 3 * mm,
+            content_w + 8 * mm,
+            page_h - margin_top - margin_bottom + 6 * mm,
+            stroke=0,
+            fill=1,
+        )
+
+        canvas.setStrokeColor(col_line)
+        canvas.setLineWidth(0.6)
+        canvas.line(margin_x, margin_bottom - 5 * mm, page_w - margin_x, margin_bottom - 5 * mm)
+        canvas.setFont("Helvetica", 7.3)
+        canvas.setFillColor(col_muted)
+        footer_left = pdf_safe_text(f"Estudo Cromático & Feng Shui | {mode} - {room_type} ({kelvin}K)")
+        canvas.drawString(margin_x, margin_bottom - 9.5 * mm, footer_left)
+        canvas.drawRightString(page_w - margin_x, margin_bottom - 9.5 * mm, f"Página {doc_obj.page}")
+        canvas.restoreState()
+
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=A4,
+        leftMargin=margin_x,
+        rightMargin=margin_x,
+        topMargin=margin_top,
+        bottomMargin=margin_bottom,
+        title=pdf_safe_text(f"Memorial Cromático - {title}"),
+    )
+
+    story = []
+
+    # 1. CABEÇALHO EDITORIAL COLORIDO
+    kicker_txt = (
+        "APRESENTAÇÃO DE DESIGN DE INTERIORES"
+        if mode == "Interior"
+        else "APRESENTAÇÃO DE EXTERIORES &amp; PAISAGISMO"
+    )
+    hdr_table = Table(
+        [
+            [Paragraph(kicker_txt, st_kicker)],
+            [Paragraph(pdf_safe_text(title), st_title)],
+            [
+                Paragraph(
+                    pdf_safe_text(
+                        f"{subtitle}  |  Ambiente: {mode} - {room_type}  |  Luz simulada: {kelvin}K"
+                    ),
+                    st_sub,
+                )
+            ],
+        ],
+        colWidths=[content_w],
+    )
+    hdr_table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, -1), col_accent),
+                ("LEFTPADDING", (0, 0), (-1, -1), 12),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 12),
+                ("TOPPADDING", (0, 0), (0, 0), 10),
+                ("BOTTOMPADDING", (0, 0), (0, 0), 2),
+                ("TOPPADDING", (0, 1), (0, 1), 1),
+                ("BOTTOMPADDING", (0, 1), (0, 1), 3),
+                ("TOPPADDING", (0, 2), (0, 2), 0),
+                ("BOTTOMPADDING", (0, 2), (0, 2), 10),
+            ]
+        )
+    )
+    story.append(hdr_table)
+    story.append(PaletteAccentStripe(sim_hexes, content_w, height=3.2 * mm))
+    story.append(Spacer(1, 5 * mm))
+
+    # 2. CARTÕES DA PALETA (SWATCHES + DADOS TÉCNICOS)
+    story.append(Paragraph("1. Paleta Cromática &amp; Especificações Matemáticas", st_h2))
+    n_cols = len(palette_items)
+    swatch_col_w = content_w / max(n_cols, 1)
+
+    top_row = []
+    meta_row = []
+    swatch_styles = [
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 5),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+        ("TOPPADDING", (0, 0), (-1, 0), 7),
+        ("BOTTOMPADDING", (0, 0), (-1, 0), 7),
+        ("TOPPADDING", (0, 1), (-1, 1), 6),
+        ("BOTTOMPADDING", (0, 1), (-1, 1), 6),
+        ("GRID", (0, 0), (-1, -1), 0.7, colors.white),
+        ("BOX", (0, 0), (-1, -1), 0.6, col_line),
+        ("BACKGROUND", (0, 1), (-1, 1), col_card),
+    ]
+
+    for i, item in enumerate(palette_items):
+        hx = item["hex"]
+        sim_hx = sim_hexes[i]
+        rgb = hex_to_rgb(hx)
+        cmyk = rgb_to_cmyk(rgb)
+        L, C, H = rgb_to_oklch(rgb)
+        lrv = lrv_percent(rgb)
+        el = classify_color_wuxing(hx)
+        txt_col = colors.HexColor(ideal_text_color(sim_hx))
+        name = pdf_safe_text(item.get("nome") or item.get("role", f"Cor {i + 1}"))
+
+        st_sw = ParagraphStyle(
+            f"sw_{i}",
+            fontName="Helvetica",
+            fontSize=7.4,
+            leading=10.2,
+            textColor=txt_col,
+            alignment=TA_LEFT,
+        )
+        top_row.append(
+            Paragraph(
+                f"<b>{i + 1}. {name}</b><br/><br/>"
+                f"<font size='9.5'><b>{hx}</b></font><br/>"
+                f"{pdf_safe_text(el)} | LRV {lrv:.0f}%",
+                st_sw,
+            )
+        )
+        meta_row.append(
+            Paragraph(
+                f"<b>Área Goethe:</b> {goethe[i]}%<br/>"
+                f"<b>RGB:</b> {rgb[0]}, {rgb[1]}, {rgb[2]}<br/>"
+                f"<b>CMYK:</b> {cmyk[0]}/{cmyk[1]}/{cmyk[2]}/{cmyk[3]}<br/>"
+                f"<b>OKLCH:</b> {L:.2f} / {C:.3f} / {H:.0f}°",
+                st_small,
+            )
+        )
+        swatch_styles.append(("BACKGROUND", (i, 0), (i, 0), colors.HexColor(sim_hx)))
+
+    swatch_tbl = Table([top_row, meta_row], colWidths=[swatch_col_w] * n_cols)
+    swatch_tbl.setStyle(TableStyle(swatch_styles))
+    story.append(swatch_tbl)
+    story.append(Spacer(1, 3 * mm))
+
+    story.append(
+        Paragraph(
+            "<b>Proporção visual sugerida (Lei de Áreas de Goethe / referência 60-30-10):</b>",
+            st_small,
+        )
+    )
+    story.append(Spacer(1, 1.5 * mm))
+    story.append(ProportionBarFlowable(sim_hexes, goethe, content_w, height=8.5 * mm))
+    story.append(Spacer(1, 4.5 * mm))
+
+    # 3. VALIDAÇÃO DOS 3 INDICADORES (LRV, MÁX. WCAG, WU XING)
+    story.append(Paragraph("2. Validação Técnica do Ambiente (LRV, Contraste WCAG &amp; Wu Xing)", st_h2))
+    status_bg = {
+        "Ideal": colors.HexColor("#E8F5EC"),
+        "Adequado": colors.HexColor("#E6F2FA"),
+        "Atenção": colors.HexColor("#FDF3E3"),
+    }
+    status_fg = {
+        "Ideal": "#166534",
+        "Adequado": "#075985",
+        "Atenção": "#9A3412",
+    }
+
+    val_cells = []
+    val_style = [
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 7),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 7),
+        ("TOPPADDING", (0, 0), (-1, -1), 7),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+        ("GRID", (0, 0), (-1, -1), 0.7, colors.white),
+        ("BOX", (0, 0), (-1, -1), 0.6, col_line),
+    ]
+    for idx, key in enumerate(("lrv", "wcag", "wuxing")):
+        it = val[key]
+        st_fg = status_fg[it["status"]]
+        extra_p = f"<br/><i>{pdf_safe_text(it['extra'])}</i>" if it["extra"] else ""
+        cell_txt = (
+            f"<b>{pdf_safe_text(it['label'])}</b> - "
+            f"<font color='{st_fg}'><b>{pdf_safe_text(it['status']).upper()}</b></font><br/>"
+            f"<font size='11.5'><b>{pdf_safe_text(it['value_str'])}</b></font><br/>"
+            f"<b>{pdf_safe_text(it['band'])}</b><br/>"
+            f"{pdf_safe_text(it['desc'])}{extra_p}"
+        )
+        val_cells.append(Paragraph(cell_txt, st_small))
+        val_style.append(("BACKGROUND", (idx, 0), (idx, 0), status_bg[it["status"]]))
+
+    val_tbl = Table([val_cells], colWidths=[content_w / 3.0] * 3)
+    val_tbl.setStyle(TableStyle(val_style))
+    story.append(val_tbl)
+    story.append(Spacer(1, 3.5 * mm))
+
+    # Notas extras (ex.: aplicações de Sanzo Wada)
+    if extra_notes:
+        note_rows = []
+        for k, v in extra_notes.items():
+            note_rows.append([Paragraph(f"<b>{pdf_safe_text(k)}:</b> {pdf_safe_text(v)}", st_body)])
+        note_tbl = Table(note_rows, colWidths=[content_w])
+        note_tbl.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, -1), col_card),
+                    ("BOX", (0, 0), (-1, -1), 0.6, col_line),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 9),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 9),
+                    ("TOPPADDING", (0, 0), (-1, -1), 6),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                ]
+            )
+        )
+        story.append(KeepTogether([Paragraph("Diretrizes de Aplicação da Paleta", st_h2), note_tbl]))
+        story.append(Spacer(1, 3 * mm))
+
+    # 4. DIAGNÓSTICO FENG SHUI + MATERIAIS FALTANTES (MEDIADORES)
+    story.append(Paragraph("3. Diagnóstico Feng Shui (Wu Xing) &amp; Ajustes de Equilíbrio", st_h2))
+    diag_txt = (
+        f"<b>Polaridade Yin/Yang:</b> {pdf_safe_text(wx['yin_yang'])}<br/>"
+        f"<b>Elementos ativos:</b> {pdf_safe_text(', '.join(wx['present']))} | "
+        f"<b>Geração (Sheng):</b> {pdf_safe_text(', '.join(wx['sheng_pairs']) or 'Nenhuma')} | "
+        f"<b>Controle (Ke):</b> {pdf_safe_text(', '.join(wx['ke_pairs']) or 'Nenhuma')}"
+    )
+    story.append(Paragraph(diag_txt, st_body))
+    story.append(Spacer(1, 2.5 * mm))
+
+    key_mat = "materiais_interior" if mode == "Interior" else "materiais_exterior"
+    titulo_modo = "Interiores" if mode == "Interior" else "Exteriores e Jardins"
+
+    if wx["mediators"]:
+        for med in wx["mediators"]:
+            el = med["element"]
+            info = WU_XING_DATA[el]
+            mats_html = "".join(f"- {pdf_safe_text(m)}<br/>" for m in info[key_mat])
+            med_para = Paragraph(
+                f"<font color='#9A3412'><b>ATENÇÃO - {pdf_safe_text(med['headline'])}</b></font><br/>"
+                f"{pdf_safe_text(med['why'])}<br/><br/>"
+                f"<b>Exemplos de materiais naturais de {pdf_safe_text(el)} ({info['pinyin']}) para {titulo_modo}:</b><br/>"
+                f"{mats_html}"
+                f"<i>Cores-chave: {pdf_safe_text(info['cores_chave'])} | "
+                f"Formas: {pdf_safe_text(info['formas'])} | Baguá: {pdf_safe_text(info['direcao'])}</i>",
+                st_small,
+            )
+            med_tbl = Table([[med_para]], colWidths=[content_w])
+            med_tbl.setStyle(
+                TableStyle(
+                    [
+                        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#FDF6EC")),
+                        ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor("#E7C08C")),
+                        ("LINEBEFORE", (0, 0), (0, -1), 3.2, colors.HexColor("#D97706")),
+                        ("LEFTPADDING", (0, 0), (-1, -1), 9),
+                        ("RIGHTPADDING", (0, 0), (-1, -1), 9),
+                        ("TOPPADDING", (0, 0), (-1, -1), 7),
+                        ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+                    ]
+                )
+            )
+            story.append(KeepTogether([med_tbl, Spacer(1, 2.5 * mm)]))
+    else:
+        ok_tbl = Table(
+            [
+                [
+                    Paragraph(
+                        "<font color='#166534'><b>Fluxo harmônico:</b></font> Não há tensão direta sem mediação no ciclo Wu Xing para esta paleta.",
+                        st_small,
+                    )
+                ]
+            ],
+            colWidths=[content_w],
+        )
+        ok_tbl.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#EEF8F1")),
+                    ("LINEBEFORE", (0, 0), (0, -1), 3.0, colors.HexColor("#15803D")),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+                    ("TOPPADDING", (0, 0), (-1, -1), 6),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                ]
+            )
+        )
+        story.append(ok_tbl)
+        story.append(Spacer(1, 2.5 * mm))
+
+    # 5. ESPECIFICAÇÃO DE MATERIAIS NATURAIS DOS ELEMENTOS ATIVOS
+    story.append(Paragraph(f"4. Especificação de Materiais Naturais - {titulo_modo}", st_h2))
+    for el in wx["present"]:
+        info = WU_XING_DATA[el]
+        el_color = colors.HexColor(info["swatch"])
+        el_txt_col = colors.HexColor(ideal_text_color(info["swatch"]))
+        st_el_hdr = ParagraphStyle(
+            f"el_hdr_{el}",
+            fontName="Helvetica-Bold",
+            fontSize=8.6,
+            leading=11,
+            textColor=el_txt_col,
+            alignment=TA_LEFT,
+        )
+        mats_paragraphs = [Paragraph(f"- {pdf_safe_text(m)}", st_bullet) for m in info[key_mat]]
+        mats_paragraphs.append(
+            Paragraph(
+                f"<i>Formas: {pdf_safe_text(info['formas'])} | Baguá: {pdf_safe_text(info['direcao'])} | "
+                f"Polaridade: {pdf_safe_text(info['yin_yang'])}</i>",
+                st_small,
+            )
+        )
+        el_tbl = Table(
+            [
+                [Paragraph(pdf_safe_text(f"{el} ({info['pinyin']}) - {info['energia']}"), st_el_hdr)],
+                [mats_paragraphs],
+            ],
+            colWidths=[content_w],
+        )
+        el_tbl.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (0, 0), el_color),
+                    ("BACKGROUND", (0, 1), (0, 1), col_paper),
+                    ("BOX", (0, 0), (-1, -1), 0.6, col_line),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+                    ("TOPPADDING", (0, 0), (-1, -1), 5.5),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 5.5),
+                ]
+            )
+        )
+        story.append(KeepTogether([el_tbl, Spacer(1, 2.8 * mm)]))
+
+    # 6. MATRIZ PERCEPTUAL CIEDE2000
+    if len(hexes) >= 2:
+        labs = [rgb_to_lab(hex_to_rgb(h)) for h in hexes]
+        first_col_w = 36 * mm
+        other_col_w = (content_w - first_col_w) / len(hexes)
+        col_widths = [first_col_w] + [other_col_w] * len(hexes)
+
+        header_row = [Paragraph("Cor", st_tbl_hdr)] + [
+            Paragraph(f"C{j + 1}", st_tbl_hdr) for j in range(len(hexes))
+        ]
+        mat_rows = [header_row]
+        for i in range(len(hexes)):
+            row = [Paragraph(f"<b>C{i + 1}</b> ({hexes[i]})", st_tbl_cell_left)]
+            for j in range(len(hexes)):
+                d_val = 0.0 if i == j else ciede2000(labs[i], labs[j])
+                row.append(Paragraph(f"{d_val:.1f}", st_tbl_cell))
+            mat_rows.append(row)
+
+        mat_tbl = Table(mat_rows, colWidths=col_widths)
+        mat_tbl.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, 0), col_accent),
+                    ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, col_card]),
+                    ("GRID", (0, 0), (-1, -1), 0.45, col_line),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 5),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+                    ("TOPPADDING", (0, 0), (-1, -1), 4),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                ]
+            )
+        )
+        story.append(
+            KeepTogether(
+                [
+                    Paragraph("5. Matriz de Distância Perceptual CIEDE2000 (Delta E00)", st_h2),
+                    Paragraph(
+                        "Referência: abaixo de 2 (quase idênticas) | 2 a 10 (nuance sutil) | "
+                        "10 a 35 (contraste harmônico) | acima de 40 (destaque forte).",
+                        st_small,
+                    ),
+                    Spacer(1, 2 * mm),
+                    mat_tbl,
+                ]
+            )
+        )
+
+    doc.build(story, onFirstPage=draw_page_chrome, onLaterPages=draw_page_chrome)
+    return buf.getvalue()
+
+
+def render_export_buttons(
+    key_prefix: str,
+    title: str,
+    subtitle: str,
+    palette_items: List[Dict],
+    mode: str,
+    room_type: str,
+    kelvin: int,
+    file_slug: str,
+    include_json: bool = False,
+    extra_notes: Optional[Dict[str, str]] = None,
+):
+    """Renderiza botões de exportação (.pdf, .md e opcionalmente .json)."""
+    pdf_bytes = build_export_pdf(
+        title=title,
+        subtitle=subtitle,
+        palette_items=palette_items,
+        mode=mode,
+        room_type=room_type,
+        kelvin=kelvin,
+        extra_notes=extra_notes,
+    )
+    md_report = build_export_markdown(
+        title=title,
+        palette_items=palette_items,
+        mode=mode,
+        room_type=room_type,
+        kelvin=kelvin,
+        extra_notes=extra_notes,
+    )
+
+    cols = st.columns(3 if include_json else 2)
+    with cols[0]:
+        if pdf_bytes is not None:
+            st.download_button(
+                "📑 Baixar Apresentação (.pdf)",
+                data=pdf_bytes,
+                file_name=f"{file_slug}.pdf",
+                mime="application/pdf",
+                use_container_width=True,
+                key=f"{key_prefix}_pdf",
+            )
+        else:
+            st.warning("Adicione `reportlab>=4.0.0` ao `requirements.txt` para ativar o PDF.")
+    with cols[1]:
+        st.download_button(
+            "📄 Baixar Memorial (.md)",
+            data=md_report,
+            file_name=f"{file_slug}.md",
+            mime="text/markdown",
+            use_container_width=True,
+            key=f"{key_prefix}_md",
+        )
+    if include_json:
+        with cols[2]:
+            st.download_button(
+                "📦 Exportar JSON (.json)",
+                data=json.dumps(palette_items, indent=2, ensure_ascii=False),
+                file_name=f"{file_slug}.json",
+                mime="application/json",
+                use_container_width=True,
+                key=f"{key_prefix}_json",
+            )
+
+
 # =============================================================================
-# 5. CABEÇALHO & CONTEXTO DO PROJETO (OTIMIZADO PARA TOQUE NO CELULAR)
+# 6. CABEÇALHO & CONTEXTO DO PROJETO (OTIMIZADO PARA TOQUE NO CELULAR)
 # =============================================================================
 
 top_l, top_r = st.columns([4, 1])
@@ -1509,13 +2652,13 @@ with st.expander("⚙️ Contexto do Projeto (Interior / Exterior & Iluminação
 
     st.caption(
         "**LRV de referência:** Interiores (tetos acima de 80%, paredes 50–75%) • "
-        "Fachadas ensolaradas (acima de 45% reduz carga térmica)."
+        "Fachadas ensolaradas (cor dominante acima de 45% reduz carga térmica)."
     )
 
 st.caption(f"Ativo: **{project_mode} • {room_type}** | Luz: **{kelvin_val}K**")
 
 # =============================================================================
-# 6. ABAS PRINCIPAIS (RÓTULOS COMPACTOS PARA MOBILE)
+# 7. ABAS PRINCIPAIS (RÓTULOS COMPACTOS PARA MOBILE)
 # =============================================================================
 
 tab_math, tab_feng, tab_wada, tab_theory = st.tabs(
@@ -1571,19 +2714,7 @@ with tab_math:
         st.markdown("##### Preview (60-30-10 & Kelvin)")
         st.markdown(render_scene_preview_svg(math_hexes, project_mode, kelvin_val), unsafe_allow_html=True)
 
-        m1, m2, m3 = st.columns(3)
-        m1.metric("LRV Médio", f"{wx_math['avg_lrv']}%")
-        max_wcag = (
-            max(
-                wcag_contrast(hex_to_rgb(a), hex_to_rgb(b))
-                for i, a in enumerate(math_hexes)
-                for b in math_hexes[i + 1 :]
-            )
-            if len(math_hexes) > 1
-            else 1.0
-        )
-        m2.metric("Máx. WCAG", f"{max_wcag:.1f}:1")
-        m3.metric("Wu Xing", f"{len(wx_math['present'])} / 5")
+    render_validation_panel(math_hexes, wx_math, project_mode, room_type)
 
     with st.expander("📊 Matriz de Diferença Perceptual CIEDE2000 (ΔE₀₀)", expanded=False):
         st.caption(
@@ -1595,8 +2726,8 @@ with tab_math:
         for i in range(len(math_hexes)):
             row = {"Cor": f"C{i + 1} ({math_hexes[i]})"}
             for j in range(len(math_hexes)):
-                val = 0.0 if i == j else ciede2000(labs[i], labs[j])
-                row[f"C{j + 1}"] = round(val, 1)
+                val_de = 0.0 if i == j else ciede2000(labs[i], labs[j])
+                row[f"C{j + 1}"] = round(val_de, 1)
             matrix_rows.append(row)
         st.dataframe(matrix_rows, use_container_width=True, hide_index=True)
 
@@ -1605,25 +2736,20 @@ with tab_math:
         f"**Leitura Feng Shui:** {wx_math['yin_yang']} • "
         f"Elementos ativos: **{', '.join(wx_math['present'])}**"
     )
-    for med in wx_math["mediators"]:
-        st.warning(med)
+    render_missing_elements_guidance(wx_math, project_mode)
     render_material_recommendations(wx_math["present"], project_mode)
 
-    exp1, exp2 = st.columns(2)
-    md_report = build_export_markdown(f"Harmonia {harmony_type}", math_palette, project_mode, kelvin_val)
-    exp1.download_button(
-        "📄 Baixar Memorial (.md)",
-        data=md_report,
-        file_name="memorial_harmonia_cores.md",
-        mime="text/markdown",
-        use_container_width=True,
-    )
-    exp2.download_button(
-        "📦 Exportar JSON (.json)",
-        data=json.dumps(math_palette, indent=2, ensure_ascii=False),
-        file_name="paleta_oklch.json",
-        mime="application/json",
-        use_container_width=True,
+    st.divider()
+    render_export_buttons(
+        key_prefix="oklch",
+        title=f"Estudo Cromático — {harmony_type}",
+        subtitle=f"Cor base {base_hex.upper()} | Espaço perceptual OKLCH",
+        palette_items=math_palette,
+        mode=project_mode,
+        room_type=room_type,
+        kelvin=kelvin_val,
+        file_slug="memorial_harmonia_oklch",
+        include_json=True,
     )
 
 # =============================================================================
@@ -1668,6 +2794,8 @@ with tab_feng:
             f"**Controle (Ke):** {', '.join(wx_analysis['ke_pairs']) or '—'}"
         )
 
+    render_validation_panel(wx_hexes, wx_analysis, project_mode, room_type)
+    render_missing_elements_guidance(wx_analysis, project_mode)
     render_material_recommendations(wx_analysis["present"], project_mode)
 
     with st.expander("🧭 Guia Rápido: Elemento por Ambiente", expanded=False):
@@ -1684,12 +2812,17 @@ with tab_feng:
             """
         )
 
-    st.download_button(
-        "📄 Baixar Memorial Feng Shui (.md)",
-        data=build_export_markdown(f"Feng Shui — {primary_el}", wx_palette, project_mode, kelvin_val),
-        file_name=f"memorial_feng_shui_{primary_el.lower()}.md",
-        mime="text/markdown",
-        use_container_width=True,
+    st.divider()
+    render_export_buttons(
+        key_prefix="wuxing",
+        title=f"Harmonização Feng Shui — Elemento {primary_el}",
+        subtitle=wx_strategy,
+        palette_items=wx_palette,
+        mode=project_mode,
+        room_type=room_type,
+        kelvin=kelvin_val,
+        file_slug=f"memorial_feng_shui_{primary_el.lower()}",
+        include_json=False,
     )
 
 # =============================================================================
@@ -1765,17 +2898,10 @@ with tab_wada:
                 f"**🌿 Exteriores / Jardins:** {wada['aplicacao_exterior']}"
             )
 
-        wm1, wm2, wm3 = st.columns(3)
-        wm1.metric("LRV Médio", f"{wada_wx['avg_lrv']}%")
-        wm2.metric("Elementos", ", ".join(wada_wx["present"]))
-        wm3.metric(
-            "Polaridade",
-            "Yang" if wada_wx["avg_lrv"] > 55 else ("Yin" if wada_wx["avg_lrv"] < 25 else "Equilibrado"),
-        )
+        render_validation_panel(wada_hexes, wada_wx, project_mode, room_type)
 
         if wada_wx["mediators"]:
-            for med in wada_wx["mediators"]:
-                st.warning(med)
+            render_missing_elements_guidance(wada_wx, project_mode)
         else:
             st.success(
                 f"Harmonia no ciclo Wu Xing ({wada_wx['yin_yang']}). "
@@ -1801,12 +2927,21 @@ with tab_wada:
                 )
             st.markdown(clean_html("".join(catalog_rows)), unsafe_allow_html=True)
 
-        st.download_button(
-            f"📄 Baixar Memorial {wada['id']} (.md)",
-            data=build_export_markdown(f"Sanzo Wada {wada['id']} — {wada['nome']}", wada_items, project_mode, kelvin_val),
-            file_name=f"sanzo_wada_{wada['id'].lower()}.md",
-            mime="text/markdown",
-            use_container_width=True,
+        st.divider()
+        render_export_buttons(
+            key_prefix=f"wada_{wada['id']}",
+            title=f"Sanzo Wada ({wada['id']}) — {wada['nome']}",
+            subtitle=f"{wada['en_name']} | {wada['volume']} | Estação: {wada['estacao']}",
+            palette_items=wada_items,
+            mode=project_mode,
+            room_type=room_type,
+            kelvin=kelvin_val,
+            file_slug=f"sanzo_wada_{wada['id'].lower()}",
+            include_json=False,
+            extra_notes={
+                "Aplicação em Interiores": wada["aplicacao_interior"],
+                "Aplicação em Exteriores / Jardins": wada["aplicacao_exterior"],
+            },
         )
 
 # =============================================================================
@@ -1832,8 +2967,10 @@ with tab_theory:
         ### 2. LRV (Light Reflectance Value)
         Calculado a partir do sRGB linearizado ($R_{lin}, G_{lin}, B_{lin}$):
         $$Y = 0{,}2126\,R_{lin} + 0{,}7152\,G_{lin} + 0{,}0722\,B_{lin}, \qquad \text{LRV} = 100 \cdot Y$$
-        - **Interiores:** paredes entre **55% e 75%** e tetos **acima de 80%** aproveitam melhor a luz natural.
-        - **Fachadas:** valores **abaixo de 30%** em paredes expostas ao sol elevam a carga térmica do revestimento.
+        - **Abaixo de 25% (Yin intenso):** ambientes intimistas/cênicos; pedem reforço de luz artificial.
+        - **25% a 45% (Equilíbrio acolhedor):** salas de estar, dormitórios, varandas sombreadas e jardins.
+        - **45% a 65% (Luminoso e versátil):** ambientes integrados, cozinhas, escritórios e fachadas ensolaradas.
+        - **Acima de 65% (Yang elevado):** espaços pequenos ou fachadas sob sol forte; suavize com texturas naturais.
 
         ---
 
